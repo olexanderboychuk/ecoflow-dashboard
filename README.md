@@ -204,6 +204,11 @@ Tests run offline with inline fixtures — no network, no secrets.
 - `AGENTS.md` in this repository records the conventions (namespace-per-layer C++,
   SPDX headers, Qt string discipline, Kirigami units and theme roles) and the
   commands for the engine, the plasmoid, the probe and the tests.
+- Bug reports use the issue template in `.github/ISSUE_TEMPLATE/`: paste the
+  panel's own error string, the Plasma and Qt versions, and the `ecoflowprobe`
+  output — with keys and your serial redacted.
+- Security reports go through `SECURITY.md`, privately, covering credential
+  handling, signing, and parsing of untrusted API replies.
 
 ## Related
 
