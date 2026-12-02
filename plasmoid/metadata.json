@@ -1,0 +1,21 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Name": "EcoFlow Dashboard",
+        "Description": "Live stats for an EcoFlow power station",
+        "Category": "Utilities",
+        "Icon": "battery-charging",
+        "Id": "io.github.olexanderboychuk.ecoflowdashboard",
+        "License": "MIT",
+        "Authors": [
+            {
+                "Name": "Oleksandr Boichuk",
+                "Email": ""
+            }
+        ],
+        "Website": "https://github.com/olexanderboychuk/ecoflow-dashboard"
+    },
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

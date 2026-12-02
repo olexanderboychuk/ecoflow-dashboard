@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Name": "EcoFlow",
+        "Description": "EcoFlow power station telemetry",
+        "Icon": "battery-charging",
+        "Authors": [
+            {
+                "Name": "Oleksandr Boichuk",
+                "Email": ""
+            }
+        ],
+        "License": "MIT",
+        "Website": "https://github.com/olexanderboychuk/ecoflow-dashboard"
+    }
+}

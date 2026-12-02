@@ -1,0 +1,8 @@
+# Build output (Unix Makefiles, Debug, prefix /usr)
+build/
+
+# Session scratch: subagent logs, sdd progress notes
+.superpowers/
+
+# Stray debug crop from UI iteration, not part of the package
+probe3_crop.png
