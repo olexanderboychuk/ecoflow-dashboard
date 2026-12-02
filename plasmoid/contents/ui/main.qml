@@ -20,7 +20,9 @@ PlasmoidItem {
     // plasmoidviewer preview hook: `plasmoidviewer -a <id> mock` renders the
     // mock telemetry, so the widget can be styled without EcoFlow keys.
     property bool externalMock: false
-    readonly property bool mockMode: Plasmoid.configuration.mock || root.externalMock
+    // Session-only preview, never persisted: the applet always starts live.
+    property bool previewMock: false
+    readonly property bool mockMode: root.previewMock || root.externalMock
     onExternalData: (mimetype, data) => {
         root.externalMock = String(data).trimmed() === "mock";
     }
@@ -44,6 +46,19 @@ PlasmoidItem {
         engine: "ecoflow"
         connectedSources: root.configured ? [root.sourceString] : []
         interval: root.mockMode ? 0 : Math.max(15, Plasmoid.configuration.pollSeconds) * 1000
+    }
+
+    // Desktop notifications for state changes. Silent in mock preview, while
+    // unconfigured, and until the engine has reported a real sample.
+    Notifications {
+        values: root.d
+        active: root.configured && !root.mockMode
+        notifyCharging: Plasmoid.configuration.notifyCharging
+        notifyDischarging: Plasmoid.configuration.notifyDischarging
+        notifyFull: Plasmoid.configuration.notifyFull
+        notifyLow: Plasmoid.configuration.notifyLow
+        lowSoc: Plasmoid.configuration.lowSoc
+        onActivated: Plasmoid.activated()
     }
 
     Plasmoid.icon: "battery-charging"
@@ -113,9 +128,9 @@ PlasmoidItem {
             }
         },
         PlasmaCore.Action {
-            text: root.configured && root.d["mock"] ? i18n("Stop mock preview") : i18n("Mock preview")
+            text: root.mockMode ? i18n("Stop mock preview") : i18n("Mock preview")
             icon.name: "applications-graphics"
-            onTriggered: Plasmoid.configuration.mock = !Plasmoid.configuration.mock
+            onTriggered: root.previewMock = !root.previewMock
         }
     ]
 }

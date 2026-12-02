@@ -19,4 +19,9 @@ ConfigModel {
         icon: "view-split"
         source: "config/ConfigPanels.qml"
     }
+    ConfigCategory {
+        name: i18n("Notifications")
+        icon: "preferences-desktop-notification"
+        source: "config/ConfigNotifications.qml"
+    }
 }

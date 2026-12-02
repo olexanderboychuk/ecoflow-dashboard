@@ -50,9 +50,9 @@ Adding a metric = extend `EcoModel::normalize` (raw dotted-key aliases, e.g. `bm
 | Path | Contents |
 | --- | --- |
 | `engine/` | C++ data-engine plugin: `ecoflowengine.{h,cpp}` (DataEngine + Source), `ecoclient.{h,cpp}` (HTTP/URL/reply parsing), `ecosign.{h,cpp}` (signing), `ecomodel.{h,cpp}` (normalization), `plasma-dataengine-ecoflow.json` (KPlugin metadata for `K_PLUGIN_CLASS_WITH_JSON`) |
-| `plasmoid/contents/ui/` | QML: `main.qml` (PlasmoidItem root), `FullRepresentation.qml`, `CompactRepresentation.qml`, `Gauge.qml`, `PowerFlow.qml`, `HistoryChart.qml`, `Panel.qml`, `Metric.qml`, `format.js`, `config/Config*.qml` |
+| `plasmoid/contents/ui/` | QML: `main.qml` (PlasmoidItem root), `FullRepresentation.qml`, `CompactRepresentation.qml`, `Gauge.qml`, `PowerFlow.qml`, `HistoryChart.qml`, `Panel.qml`, `Metric.qml`, `format.js`, `notify.js` (event decisions), `Notifications.qml` (KNotification sender), `config/Config*.qml` |
 | `plasmoid/contents/config/` | `main.xml` (kcfg entries), `config.qml` (ConfigModel categories) |
-| `tests/` | 4 Qt Test binaries, compiled against engine sources directly |
+| `tests/` | 4 Qt Test binaries, compiled against engine sources directly + `notify_test.js` (node --test) |
 | `tools/` | `ecoflowprobe.cpp` — CLI live check of the same code path the engine ships |
 | `build/` | existing Unix Makefiles build dir (Debug, prefix `/usr`); not tracked |
 
@@ -102,7 +102,7 @@ Before `cmake --install`, run the probe as `./build/tools/ecoflowprobe`. Flags: 
 - **Layout/spacing**: always `Kirigami.Units.smallSpacing`/`largeSpacing`/`gridUnit`, never hardcoded px (except chart geometry and font floors). Colors come from `Kirigami.Theme` roles (`textColor`, `disabledTextColor`, `positiveTextColor`, `highlightColor`, `highlightedTextColor`) with `Qt.hsla(…, alpha)` variants; only `CompactRepresentation` uses literal hex for SOC thresholds.
 - **Canvas pattern**: `getContext("2d")`, `ctx.reset()`, `clearRect`, repaint via `requestPaint()` wired to `onWidthChanged`/`onHeightChanged`/`Component.onCompleted` and `Connections` on the driving properties; animated values use `Behavior on <prop> { NumberAnimation … }`.
 - **i18n**: `i18n()` in `main.qml` and `config/*` (Plasmoid/KCM-provided), `qsTr()` in representation/visual QML.
-- **Config binding**: `config/main.xml` declares keys (`EcoFlow` group: `accessKey`, `secretKey`, `serial`, `host` default `api-e.ecoflow.com`, `pollSeconds` default 30, `mock` default false; `Panels` group: `showFlow`, `showChart`, `showHealth`, `showPacks`, `showPorts`, `showEnergy` — all Bool default true). Config QML uses `property alias cfg_<key>: <widget>.checked` (checkboxes) or `property <type> cfg_<key>: Plasmoid.configuration.<key>` with `onValueChanged`/`onTextEdited` write-back.
+- **Config binding**: `config/main.xml` declares keys (`EcoFlow` group: `accessKey`, `secretKey`, `serial`, `host` default `api-e.ecoflow.com`, `pollSeconds` default 30; `Panels` group: `showFlow`, `showChart`, `showHealth`, `showPacks`, `showPorts`, `showEnergy` — all Bool default true; `Notifications` group: `notifyCharging`, `notifyDischarging`, `notifyFull`, `notifyLow` — Bool default true, `lowSoc` Int default 20, clamp 5–50). Config QML uses `property alias cfg_<key>: <widget>.checked` (checkboxes) or `property <type> cfg_<key>: Plasmoid.configuration.<key>` with `onValueChanged`/`onTextEdited` write-back.
 - **Discovery in config**: `ConfigGeneral.qml` builds `credentialsSource` = `"list|<key>|<secret>|<host>"`, debounces 500 ms via a `Timer`, connects a second `Plasma5Support.DataSource { engine: "ecoflow"; interval: 60000 }`, and fills a device `ComboBox` from the `devices` key.
 
 ## Important Files
@@ -110,7 +110,7 @@ Before `cmake --install`, run the probe as `./build/tools/ecoflowprobe`. Flags: 
 - `engine/ecoflowengine.cpp` — request entry (`sourceRequestEvent`), source parsing, polling, publishing, `K_PLUGIN_CLASS_WITH_JSON(Engine, "plasma-dataengine-ecoflow.json")`.
 - `engine/ecomodel.h` — the documented normalized-key contract; edit here when the UI needs a new value.
 - `engine/ecosign.cpp` / `engine/ecoclient.cpp` — signing canonical string and endpoints; the only place `api-e.ecoflow.com` defaults (`parse` sets `m_host`; `listUrl`/`quotaUrl` build URLs).
-- `plasmoid/contents/ui/main.qml` — source-string construction, `Plasma5Support.DataSource { engine: "ecoflow"; connectedSources; interval }`, compact/full representation switching, contextual actions (`Refresh now`, `Mock preview`), `externalMock` hook for `plasmoidviewer … mock`.
+- `plasmoid/contents/ui/main.qml` — source-string construction, `Plasma5Support.DataSource { engine: "ecoflow"; connectedSources; interval }`, compact/full representation switching, contextual actions (`Refresh now`, session-only `Mock preview`), `externalMock` hook for `plasmoidviewer … mock`. Mock is never a persisted setting, so the applet always starts live.
 - `plasmoid/contents/config/main.xml` — every persisted setting; new settings need an `<entry>` here **and** a `cfg_` binding in config QML.
 - `plasmoid/metadata.json` — `KPackageStructure`, `KPlugin.Id` (must equal `PLASMOID_ID` in root `CMakeLists.txt`), `X-Plasma-API-Minimum-Version: 6.0`, `X-Plasma-MainScript: ui/main.qml`.
 - `CMakeLists.txt` (root) — `PLASMOID_ID`, subdirectory order, plasmoid install rule; `tests/CMakeLists.txt` — `qt6_add_executable` per test + `add_test` names.
@@ -138,9 +138,11 @@ Four registered ctest targets, each compiling engine sources directly (a new tes
 
 ```bash
 ctest --test-dir build --output-on-failure
+node --test tests/notify_test.js
 ```
 
 - Framework: Qt Test. `QTEST_MAIN` (needs a QCoreApplication event loop) for signing/model/client; `QTEST_GUILESS_MAIN` for `source_test`. Assertions are `QCOMPARE`/`QVERIFY`/`QTRY_VERIFY_WITH_TIMEOUT`.
 - All tests run **offline**: fixtures are inline `QVariantMap`/`QJsonObject` literals; there are no test data files, no network mocks, and no secrets in the repo beyond the public developer-portal test vector in `tests/signing_test.cpp`.
 - New behaviors that touch the signing canonical string, unit scaling, or the normalized key set require a matching test addition in the same file. Network-dependent behavior is verified manually with `ecoflowprobe`, not in ctest.
 - UI changes are verified with `plasmoidviewer -a io.github.olexanderboychuk.ecoflowdashboard mock`; the `mock` argument feeds `root.externalMock` (`plasmoid/contents/ui/main.qml:22-25`), driving every section with synthetic telemetry, no keys, no network. Not verified headless here — needs a Plasma session.
+- Notification decisions are tested offline with `node --test tests/notify_test.js` (12 cases covering priming, transitions, full at charge limit, low re-arm, offline/error ignoring, and threshold changes).

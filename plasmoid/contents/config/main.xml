@@ -15,9 +15,6 @@
     <entry name="pollSeconds" type="Int">
       <default>30</default>
     </entry>
-    <entry name="mock" type="Bool">
-      <default>false</default>
-    </entry>
   </group>
 
   <group name="Panels">
@@ -47,6 +44,24 @@
     </entry>
     <entry name="showAcBoost" type="Bool">
       <default>false</default>
+    </entry>
+  </group>
+
+  <group name="Notifications">
+    <entry name="notifyCharging" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="notifyDischarging" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="notifyFull" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="notifyLow" type="Bool">
+      <default>true</default>
+    </entry>
+    <entry name="lowSoc" type="Int">
+      <default>20</default>
     </entry>
   </group>
 
