@@ -170,12 +170,40 @@ QVariantMap normalize(const QVariantMap &raw,
     d[QStringLiteral("dsgWh")] = qRound(pick(raw, {"bms_bmsInfo.accuDsgEnergy"}, 1.0, -1));
 
     // State: charging / discharging / idle.
-    const double chgState = pick(raw, {"bms_emsStatus.chgState", "pd.chgDsgState", "cmsChgDsgState"}, 1.0, -1);
+    //
+    // cmsChgDsgState (DELTA Pro 3, DELTA 3, RIVER 3): 0 idle, 1 discharging,
+    // 2 charging. pd.chgDsgState (DELTA 2, DELTA 2 Max, DELTA Max): 0
+    // discharging, 1 charging — the same state the device screen shows.
+    //
+    // bms_emsStatus/ems.chgState must not be read as a direction on the DELTA
+    // 2/Pro family: there it is the charge stage (CC/CV/UPS), so a full pack in
+    // CV reads as "discharging". When neither explicit field is present, infer
+    // the direction from the device power balance instead.
+    const double cmsState = firstValue(raw, {"cmsChgDsgState", "bmsChgDsgState"});
+    const double pdState = firstValue(raw, {"pd.chgDsgState"});
     QString state = QStringLiteral("idle");
-    if (chgState == 2) {
-        state = QStringLiteral("charging");
-    } else if (chgState == 1) {
-        state = QStringLiteral("discharging");
+    if (!std::isnan(cmsState)) {
+        if (cmsState == 2) {
+            state = QStringLiteral("charging");
+        } else if (cmsState == 1) {
+            state = QStringLiteral("discharging");
+        }
+    } else if (!std::isnan(pdState)) {
+        if (pdState == 1) {
+            state = QStringLiteral("charging");
+        } else if (pdState == 0) {
+            state = QStringLiteral("discharging");
+        }
+    } else {
+        const double in = firstValue(raw, {"pd.wattsInSum", "powInSumW"});
+        const double out = firstValue(raw, {"pd.wattsOutSum", "powOutSumW"});
+        if (!std::isnan(in) && !std::isnan(out)) {
+            if (in > out + 5) {
+                state = QStringLiteral("charging");
+            } else if (out > in + 5) {
+                state = QStringLiteral("discharging");
+            }
+        }
     }
     d[QStringLiteral("state")] = state;
 

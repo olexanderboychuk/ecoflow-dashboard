@@ -38,6 +38,7 @@ QVariantMap delta2Max()
     raw.insert(QStringLiteral("bms_emsStatus.minDsgSoc"), QStringLiteral("20"));
     raw.insert(QStringLiteral("pd.wattsInSum"), QStringLiteral("612"));
     raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("240"));
+    raw.insert(QStringLiteral("pd.chgDsgState"), QStringLiteral("1"));
     raw.insert(QStringLiteral("pd.carWatts"), QStringLiteral("120"));
     raw.insert(QStringLiteral("pd.typec1Watts"), QStringLiteral("65"));
     raw.insert(QStringLiteral("pd.usb1Watts"), QStringLiteral("5"));
@@ -125,6 +126,77 @@ private Q_SLOTS:
         QCOMPARE(d[QStringLiteral("minDsgSoc")].toInt(), 20);
         QCOMPARE(d[QStringLiteral("chgWh")].toInt(), 120000);
         QCOMPARE(d[QStringLiteral("dsgWh")].toInt(), 98000);
+    }
+
+    // pd.chgDsgState is the direction the device screen shows: 0 discharge,
+    // 1 charge. It must win over bms_emsStatus.chgState, which on this family
+    // is the CC/CV charge stage (2 = CV while the pack is still charging).
+    void chargeStateFromPd()
+    {
+        QVariantMap raw = delta2Max();
+        raw.insert(QStringLiteral("pd.chgDsgState"), QStringLiteral("0"));
+        QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true);
+        QCOMPARE(d[QStringLiteral("state")].toString(), QStringLiteral("discharging"));
+
+        raw.insert(QStringLiteral("pd.chgDsgState"), QStringLiteral("1"));
+        raw.insert(QStringLiteral("bms_emsStatus.chgState"), QStringLiteral("2"));
+        d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true);
+        QCOMPARE(d[QStringLiteral("state")].toString(), QStringLiteral("charging"));
+    }
+
+    // DELTA Pro 3 / DELTA 3 report cmsChgDsgState: 0 idle, 1 discharge,
+    // 2 charge. It takes priority when both families' fields are present.
+    void chargeStateFromCms()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("pd.chgDsgState"), QStringLiteral("0"));
+
+        const QStringList values = {QStringLiteral("0"), QStringLiteral("1"), QStringLiteral("2")};
+        const QStringList expected = {QStringLiteral("idle"), QStringLiteral("discharging"), QStringLiteral("charging")};
+        for (int i = 0; i < values.size(); ++i) {
+            raw.insert(QStringLiteral("cmsChgDsgState"), values.at(i));
+            const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true);
+            QCOMPARE(d[QStringLiteral("state")].toString(), expected.at(i));
+        }
+    }
+
+    // No direction field: infer from the device power balance.
+    void chargeStateFromPowerBalance()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("pd.wattsInSum"), QStringLiteral("500"));
+        raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("100"));
+        QCOMPARE(EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true)[QStringLiteral("state")].toString(),
+                 QStringLiteral("charging"));
+
+        raw.insert(QStringLiteral("pd.wattsInSum"), QStringLiteral("100"));
+        raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("500"));
+        QCOMPARE(EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true)[QStringLiteral("state")].toString(),
+                 QStringLiteral("discharging"));
+
+        raw.insert(QStringLiteral("pd.wattsInSum"), QStringLiteral("240"));
+        raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("240"));
+        QCOMPARE(EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true)[QStringLiteral("state")].toString(),
+                 QStringLiteral("idle"));
+    }
+
+    // bms_emsStatus.chgState is a CC/CV stage on the DELTA 2/Pro family, not a
+    // direction. Without pd/cms fields the power balance must decide instead:
+    // 1 = CC while charging, 2 = CV on a topped-off pack with no net flow.
+    void chargeStageIsNotDirection()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("bms_emsStatus.chgState"), QStringLiteral("1"));
+        raw.insert(QStringLiteral("pd.wattsInSum"), QStringLiteral("500"));
+        raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("100"));
+        QCOMPARE(EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true)[QStringLiteral("state")].toString(),
+                 QStringLiteral("charging"));
+
+        raw.insert(QStringLiteral("bms_emsStatus.chgState"), QStringLiteral("2"));
+        raw.insert(QStringLiteral("pd.wattsInSum"), QStringLiteral("256"));
+        raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("256"));
+        QCOMPARE(EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true)[QStringLiteral("state")].toString(),
+                 QStringLiteral("idle"));
     }
 
     void extraPacks()

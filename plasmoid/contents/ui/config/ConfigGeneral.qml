@@ -21,9 +21,8 @@ KCM.SimpleKCM {
     property string cfg_host: Plasmoid.configuration.host
     property string cfg_serial: Plasmoid.configuration.serial
     property int cfg_pollSeconds: Plasmoid.configuration.pollSeconds
-    property bool cfg_mock: Plasmoid.configuration.mock
 
-    readonly property string credentialsSource: !cfg_mock && cfg_accessKey.trim() && cfg_secretKey.trim()
+    readonly property string credentialsSource: cfg_accessKey.trim() && cfg_secretKey.trim()
         ? "list|" + cfg_accessKey.trim() + "|" + cfg_secretKey.trim() + "|" + cfg_host
         : ""
     property string probeSource: ""
@@ -109,8 +108,6 @@ KCM.SimpleKCM {
             textFormat: Text.PlainText
             visible: text.length > 0
             text: {
-                if (root.cfg_mock)
-                    return i18n("Turn off mock data to choose a device.");
                 if (!root.credentialsSource)
                     return i18n("Enter both developer keys to find your devices.");
                 if (!root.discovery || root.discoveryError === "connecting")
@@ -133,14 +130,6 @@ KCM.SimpleKCM {
             value: cfg_pollSeconds
             onValueChanged: cfg_pollSeconds = value
             Layout.fillWidth: true
-        }
-
-        CheckBox {
-            id: mockBox
-            Kirigami.FormData.label: i18n("Preview")
-            text: i18n("Mock data (no keys, no network)")
-            checked: cfg_mock
-            onCheckedChanged: cfg_mock = checked
         }
     }
 }

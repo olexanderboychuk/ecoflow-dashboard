@@ -67,6 +67,7 @@ QVariantMap mockRaw(int step)
     put("bms_bmsStatus.temp", 28);
     put("bms_bmsStatus.maxMosTemp", 34);
 
+    // CV charge stage; the direction the UI shows comes from pd.chgDsgState.
     put("bms_emsStatus.chgState", 2);
     put("bms_emsStatus.chgRemainTime", 0);
     put("bms_emsStatus.dsgRemainTime", 400);
@@ -75,6 +76,7 @@ QVariantMap mockRaw(int step)
 
     put("pd.wattsInSum", wattsIn);
     put("pd.wattsOutSum", wattsOut);
+    put("pd.chgDsgState", 1);
     put("pd.carWatts", 0.0);
     put("pd.typec1Watts", 0.0);
     put("pd.typec2Watts", 0.0);
