@@ -61,24 +61,36 @@ Flickable {
         Kirigami.Theme.textColor.hslSaturation,
         Kirigami.Theme.textColor.hslLightness, 0.22)
 
+    // A family that does not report a port hides its row. An older engine
+    // publishes no `ports` key, so every row is shown.
+    function hasPort(name) {
+        const ports = full.values["ports"];
+        return !ports || ports.indexOf(name) >= 0;
+    }
+
     function inputPorts() {
         const d = full.values;
         return [
-            { glyph: "solar", label: qsTr("Solar"), watts: F.watts(d["solarW"]) },
-            { glyph: "plug", label: qsTr("AC in"), watts: F.watts(d["acInW"]) },
-            { glyph: "car", label: qsTr("Car"), watts: F.watts(d["carW"]) },
-            { glyph: "usbc", label: qsTr("USB-C"), watts: F.wattsSum(d["typec1W"], d["typec2W"]) }
-        ].map(row => ({ glyph: row.glyph, label: row.label, value: F.fmtW(row.watts), active: row.watts > 0 }));
+            { port: "solar", glyph: "solar", label: qsTr("Solar"), watts: F.watts(d["solarW"]) },
+            { port: "acIn", glyph: "plug", label: qsTr("AC in"), watts: F.watts(d["acInW"]) },
+            { port: "car", glyph: "car", label: qsTr("Car"), watts: F.watts(d["carW"]) },
+            { port: "usbc", glyph: "usbc", label: qsTr("USB-C"),
+              watts: F.wattsSum(F.wattsSum(d["typec1W"], d["typec2W"]), d["typec3W"]) }
+        ].filter(row => full.hasPort(row.port))
+         .map(row => ({ glyph: row.glyph, label: row.label, value: F.fmtW(row.watts), active: row.watts > 0 }));
     }
 
     function outputPorts() {
         const d = full.values;
         return [
-            { glyph: "outlet", label: qsTr("AC out"), watts: F.watts(d["acOutW"]) },
-            { glyph: "usba", label: qsTr("USB-A"), watts: F.wattsSum(d["usb1W"], d["usb2W"]) },
-            { glyph: "xt150", label: qsTr("XT150"), watts: F.wattsSum(d["xt150W1"], d["xt150W2"]) },
-            { glyph: "wireless", label: qsTr("Wireless"), watts: F.watts(d["wirelessW"]) }
-        ].map(row => ({ glyph: row.glyph, label: row.label, value: F.fmtW(row.watts), active: row.watts > 0 }));
+            { port: "acOut", glyph: "outlet", label: qsTr("AC out"), watts: F.watts(d["acOutW"]) },
+            { port: "usbA", glyph: "usba", label: qsTr("USB-A"),
+              watts: F.wattsSum(F.wattsSum(d["usb1W"], d["usb2W"]), d["usb3W"]) },
+            { port: "xt150", glyph: "xt150", label: qsTr("XT150"),
+              watts: F.wattsSum(d["xt150W1"], d["xt150W2"]) },
+            { port: "wireless", glyph: "wireless", label: qsTr("Wireless"), watts: F.watts(d["wirelessW"]) }
+        ].filter(row => full.hasPort(row.port))
+         .map(row => ({ glyph: row.glyph, label: row.label, value: F.fmtW(row.watts), active: row.watts > 0 }));
     }
 
     // The hero pill: the full-charge badge, otherwise the reported state.
