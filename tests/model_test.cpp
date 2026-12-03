@@ -336,6 +336,295 @@ private Q_SLOTS:
         QCOMPARE(d[QStringLiteral("solarW")].toInt(), 800);
     }
 
+    // DELTA 2 legacy layout: battery voltage is millivolts, solar is watts,
+    // car watts are deciwatts.
+    void delta2LegacyScaling()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("51230"));
+        raw.insert(QStringLiteral("bms_bmsStatus.remainCap"), QStringLiteral("500000"));
+        raw.insert(QStringLiteral("bms_bmsStatus.fullCap"), QStringLiteral("1000000"));
+        raw.insert(QStringLiteral("mppt.inWatts"), QStringLiteral("400"));
+        raw.insert(QStringLiteral("pd.carWatts"), QStringLiteral("120"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true,
+                                                  QStringLiteral("DELTA 2"));
+        QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("DELTA 2"));
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 400);
+        QCOMPARE(d[QStringLiteral("carW")].toInt(), 12);
+        QCOMPARE(d[QStringLiteral("energyWh")].toInt(), 25615);
+        QCOMPARE(d[QStringLiteral("capacityWh")].toInt(), 51230);
+    }
+
+    // DELTA Max / Mini / Pro report mppt.inWatts in deciwatts.
+    void deltaMaxSolarIsDeciwatts()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("bmsMaster.vol"), QStringLiteral("51230"));
+        raw.insert(QStringLiteral("bmsMaster.fullCap"), QStringLiteral("1000000"));
+        raw.insert(QStringLiteral("mppt.inWatts"), QStringLiteral("4000"));
+        raw.insert(QStringLiteral("mppt.carOutWatts"), QStringLiteral("1200"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true,
+                                                  QStringLiteral("DELTA Max"));
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 400);
+        QCOMPARE(d[QStringLiteral("carW")].toInt(), 120);
+        QCOMPARE(d[QStringLiteral("capacityWh")].toInt(), 51230);
+    }
+
+    // RIVER 2 reports the battery voltage in volts and car watts in watts.
+    void river2BatteryVoltageIsVolts()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("51.2"));
+        raw.insert(QStringLiteral("bms_bmsStatus.remainCap"), QStringLiteral("500000"));
+        raw.insert(QStringLiteral("bms_bmsStatus.fullCap"), QStringLiteral("1000000"));
+        raw.insert(QStringLiteral("mppt.inWatts"), QStringLiteral("400"));
+        raw.insert(QStringLiteral("pd.carWatts"), QStringLiteral("120"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true,
+                                                  QStringLiteral("RIVER 2"));
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 400);
+        QCOMPARE(d[QStringLiteral("carW")].toInt(), 120);
+        QCOMPARE(d[QStringLiteral("energyWh")].toInt(), 25600);
+        QCOMPARE(d[QStringLiteral("capacityWh")].toInt(), 51200);
+    }
+
+    // RIVER Max / Pro report three USB-A ports, no MPPT block, and derive
+    // solar from the DC input voltage × current pair.
+    void riverMaxThirdUsbAndDcInSolar()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("pd.soc"), QStringLiteral("40"));
+        raw.insert(QStringLiteral("pd.usb1Watts"), QStringLiteral("10"));
+        raw.insert(QStringLiteral("pd.usb3Watts"), QStringLiteral("30"));
+        raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("100"));
+        raw.insert(QStringLiteral("inv.dcInVol"), QStringLiteral("18000")); // mV
+        raw.insert(QStringLiteral("inv.dcInAmp"), QStringLiteral("5000"));  // mA
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true,
+                                                  QStringLiteral("RIVER Max"));
+        QCOMPARE(d[QStringLiteral("soc")].toInt(), 40);
+        QCOMPARE(d[QStringLiteral("usb1W")].toInt(), 10);
+        QCOMPARE(d[QStringLiteral("usb3W")].toInt(), 30);
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 90); // 18 V × 5 A
+    }
+
+    // DELTA 3 / RIVER 3 use flat snake_case keys and volts.
+    void delta3FlatSnakeScaling()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("bms_batt_soc"), QStringLiteral("55"));
+        raw.insert(QStringLiteral("bms_batt_vol"), QStringLiteral("51.2"));
+        raw.insert(QStringLiteral("bms_remain_cap"), QStringLiteral("500000"));
+        raw.insert(QStringLiteral("bms_full_cap"), QStringLiteral("1000000"));
+        raw.insert(QStringLiteral("pow_in_sum_w"), QStringLiteral("800"));
+        raw.insert(QStringLiteral("pow_out_sum_w"), QStringLiteral("300"));
+        raw.insert(QStringLiteral("pow_get_pv"), QStringLiteral("200"));
+        raw.insert(QStringLiteral("pow_get_ac_in"), QStringLiteral("600"));
+        raw.insert(QStringLiteral("bms_chg_dsg_state"), QStringLiteral("2"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true,
+                                                  QStringLiteral("DELTA 3"));
+        QCOMPARE(d[QStringLiteral("soc")].toInt(), 55);
+        QCOMPARE(d[QStringLiteral("energyWh")].toInt(), 25600);
+        QCOMPARE(d[QStringLiteral("capacityWh")].toInt(), 51200);
+        QCOMPARE(d[QStringLiteral("inW")].toInt(), 800);
+        QCOMPARE(d[QStringLiteral("outW")].toInt(), 300);
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 200);
+        QCOMPARE(d[QStringLiteral("acInW")].toInt(), 600);
+        QCOMPARE(d[QStringLiteral("state")].toString(), QStringLiteral("charging"));
+        QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("DELTA 3"));
+    }
+
+    // DELTA 3 Max Plus uses flat camelCase keys, two PV inputs and a third USB-C.
+    void delta3MaxPlusFlatCamelScaling()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("cmsBattSoc"), QStringLiteral("70"));
+        raw.insert(QStringLiteral("powInSumW"), QStringLiteral("900"));
+        raw.insert(QStringLiteral("powOutSumW"), QStringLiteral("200"));
+        raw.insert(QStringLiteral("powGetPv"), QStringLiteral("300"));
+        raw.insert(QStringLiteral("powGetPv2"), QStringLiteral("100"));
+        raw.insert(QStringLiteral("powGetTypec3"), QStringLiteral("20"));
+        raw.insert(QStringLiteral("powGetQcusb1"), QStringLiteral("5"));
+        raw.insert(QStringLiteral("powGet12v"), QStringLiteral("50"));
+        raw.insert(QStringLiteral("powGetAcIn"), QStringLiteral("500"));
+        raw.insert(QStringLiteral("powGetAcLvOut"), QStringLiteral("200"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true,
+                                                  QStringLiteral("DELTA 3 Max Plus"));
+        QCOMPARE(d[QStringLiteral("soc")].toInt(), 70);
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 400);
+        QCOMPARE(d[QStringLiteral("typec3W")].toInt(), 20);
+        QCOMPARE(d[QStringLiteral("usb1W")].toInt(), 5);
+        QCOMPARE(d[QStringLiteral("carW")].toInt(), 50);
+        QCOMPARE(d[QStringLiteral("acInW")].toInt(), 500);
+        QCOMPARE(d[QStringLiteral("acOutW")].toInt(), 200);
+    }
+
+    // DELTA Pro Ultra reports the hs_yj751_* block and per-slot bpInfo packs.
+    void deltaProUltraHsKeysAndBpInfoPacks()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.soc"), QStringLiteral("60"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.wattsInSum"), QStringLiteral("700"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.wattsOutSum"), QStringLiteral("200"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.inAcC20Pwr"), QStringLiteral("600"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.outAcL11Pwr"), QStringLiteral("120"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.outAcL12Pwr"), QStringLiteral("80"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.inHvMpptPwr"), QStringLiteral("100"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.inLvMpptPwr"), QStringLiteral("50"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.outUsb1Pwr"), QStringLiteral("10"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.outTypec1Pwr"), QStringLiteral("20"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.outAdsPwr"), QStringLiteral("30"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.bpNum"), QStringLiteral("2"));
+        raw.insert(QStringLiteral("hs_yj751_pd_bp_addr.bpInfo.0.bpSoc"), QStringLiteral("61"));
+        raw.insert(QStringLiteral("hs_yj751_pd_bp_addr.bpInfo.0.bpPwr"), QStringLiteral("100"));
+        raw.insert(QStringLiteral("hs_yj751_pd_bp_addr.bpInfo.1.bpSoc"), QStringLiteral("59"));
+        raw.insert(QStringLiteral("hs_yj751_pd_bp_addr.bpInfo.1.bpPwr"), QStringLiteral("-50"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true,
+                                                  QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(d[QStringLiteral("soc")].toInt(), 60);
+        QCOMPARE(d[QStringLiteral("inW")].toInt(), 700);
+        QCOMPARE(d[QStringLiteral("outW")].toInt(), 200);
+        QCOMPARE(d[QStringLiteral("acInW")].toInt(), 600);
+        QCOMPARE(d[QStringLiteral("acOutW")].toInt(), 200); // 120 + 80
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 150); // 100 + 50
+        QCOMPARE(d[QStringLiteral("usb1W")].toInt(), 10);
+        QCOMPARE(d[QStringLiteral("typec1W")].toInt(), 20);
+        QCOMPARE(d[QStringLiteral("carW")].toInt(), 30);
+        QCOMPARE(d[QStringLiteral("packCount")].toInt(), 2);
+        const QVariantList packs = d[QStringLiteral("packs")].toList();
+        QCOMPARE(packs[0].toMap()[QStringLiteral("soc")].toInt(), 61);
+        QCOMPARE(packs[0].toMap()[QStringLiteral("watts")].toInt(), 100);
+        QCOMPARE(packs[1].toMap()[QStringLiteral("watts")].toInt(), -50);
+    }
+
+    // DELTA Pro Ultra X speaks the DELTA Pro 3 dialect and resolves to the same
+    // family, so it shares the DELTA Pro Ultra capability list.
+    void deltaProUltraXCmsScaling()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("cms_batt_soc"), QStringLiteral("70"));
+        raw.insert(QStringLiteral("cms_batt_vol"), QStringLiteral("51.2"));
+        raw.insert(QStringLiteral("cms_batt_soh"), QStringLiteral("97"));
+        raw.insert(QStringLiteral("pow_get_ac"), QStringLiteral("300"));
+        raw.insert(QStringLiteral("pow_get_pv"), QStringLiteral("120"));
+        raw.insert(QStringLiteral("pow_get_typec1"), QStringLiteral("15"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true,
+                                                  QStringLiteral("DELTA Pro Ultra X"));
+        QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(d[QStringLiteral("soc")].toInt(), 70);
+        QCOMPARE(d[QStringLiteral("soh")].toInt(), 97);
+        QCOMPARE(d[QStringLiteral("acOutW")].toInt(), 300);
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 120);
+        QCOMPARE(d[QStringLiteral("typec1W")].toInt(), 15);
+    }
+
+    // RIVER Mini reports only the inverter block plus the DC solar input pair.
+    void riverMiniInverterOnly()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("inv.soc"), QStringLiteral("42"));
+        raw.insert(QStringLiteral("inv.cycles"), QStringLiteral("12"));
+        raw.insert(QStringLiteral("inv.inputWatts"), QStringLiteral("100"));
+        raw.insert(QStringLiteral("inv.outputWatts"), QStringLiteral("50"));
+        raw.insert(QStringLiteral("pd.wattsInSum"), QStringLiteral("100"));
+        raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("50"));
+        raw.insert(QStringLiteral("inv.dcInVol"), QStringLiteral("20000")); // mV
+        raw.insert(QStringLiteral("inv.dcInAmp"), QStringLiteral("2500"));  // mA
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(), 0, 0, true,
+                                                  QStringLiteral("RIVER Mini"));
+        QCOMPARE(d[QStringLiteral("soc")].toInt(), 42);
+        QCOMPARE(d[QStringLiteral("cycles")].toInt(), 12);
+        QCOMPARE(d[QStringLiteral("inW")].toInt(), 100);
+        QCOMPARE(d[QStringLiteral("outW")].toInt(), 50);
+        QCOMPARE(d[QStringLiteral("acInW")].toInt(), 100);
+        QCOMPARE(d[QStringLiteral("acOutW")].toInt(), 50);
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 50); // 20 V × 2.5 A
+        QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("RIVER Mini"));
+        QCOMPARE(d[QStringLiteral("ports")].toStringList(),
+                 QStringList({QStringLiteral("solar"), QStringLiteral("acIn"),
+                              QStringLiteral("acOut")}));
+    }
+
+    // The family and its port tokens travel with every sample.
+    // A key the device never reported stays -1, including the lifetime totals.
+    void unreportedCapacityIsNegative()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("100"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA 2 Max"));
+        QCOMPARE(d[QStringLiteral("energyWh")].toInt(), -1);
+        QCOMPARE(d[QStringLiteral("capacityWh")].toInt(), -1);
+    }
+
+    // DELTA Pro 3 keeps its flat camelCase AC-output alias for state inference.
+    void deltaPro3AcLvOutputDrivesState()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("powGetAcIn"), QStringLiteral("0"));
+        raw.insert(QStringLiteral("powGetAcLvOut"), QStringLiteral("100"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro 3"));
+        QCOMPARE(d[QStringLiteral("state")].toString(), QStringLiteral("discharging"));
+    }
+
+    // DELTA Pro Ultra keeps its totals inside the hs_yj751 block, and state
+    // must read them.
+    void deltaProUltraTotalsDriveState()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.wattsInSum"), QStringLiteral("0"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.wattsOutSum"), QStringLiteral("100"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(d[QStringLiteral("inW")].toInt(), 0);
+        QCOMPARE(d[QStringLiteral("outW")].toInt(), 100);
+        QCOMPARE(d[QStringLiteral("state")].toString(), QStringLiteral("discharging"));
+    }
+
+    // A RIVER Max/Pro with no panels attached reports 0 V / 0 A. That is a
+    // reading of "no solar", not a missing measurement.
+    void reportedZeroDcInputIsZeroSolar()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("inv.dcInVol"), QStringLiteral("0"));
+        raw.insert(QStringLiteral("inv.dcInAmp"), QStringLiteral("0"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("RIVER Max"));
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 0);
+
+        const QVariantMap none = EcoModel::normalize(QVariantMap(), QStringLiteral("SN"),
+                                                     QString(), 0, 0, true,
+                                                     QStringLiteral("RIVER Max"));
+        QCOMPARE(none[QStringLiteral("solarW")].toInt(), -1);
+    }
+
+    void familyAndPortsArePublished()
+    {
+        const QVariantMap d = EcoModel::normalize(delta2Max(), QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA 2 Max"));
+        QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("DELTA 2 Max"));
+        const QStringList ports = d[QStringLiteral("ports")].toStringList();
+        QVERIFY(ports.contains(QStringLiteral("xt150")));
+        QVERIFY(ports.contains(QStringLiteral("wireless")));
+
+        const QVariantMap r = EcoModel::normalize(delta2Max(), QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("RIVER 2"));
+        QCOMPARE(r[QStringLiteral("family")].toString(), QStringLiteral("RIVER 2"));
+        QVERIFY(!r[QStringLiteral("ports")].toStringList().contains(QStringLiteral("xt150")));
+    }
+
     // Absent keys report -1, never a made-up 0.
     void missingKeysAreNegative()
     {
@@ -391,7 +680,7 @@ private Q_SLOTS:
         const QStringList expected = {QStringLiteral("online"), QStringLiteral("soc"), QStringLiteral("inW"),
                                      QStringLiteral("outW"), QStringLiteral("solarW"), QStringLiteral("soh"),
                                      QStringLiteral("packs"), QStringLiteral("state"), QStringLiteral("lastSeen"),
-                                     QStringLiteral("error")};
+                                     QStringLiteral("family"), QStringLiteral("ports"), QStringLiteral("error")};
         for (const QString &key : expected) {
             QVERIFY(d.contains(key));
         }

@@ -38,7 +38,10 @@ private Q_SLOTS:
     void mockMatchesDesign()
     {
         const QVariantMap d = EcoModel::normalize(Eco::mockRaw(20),
-            QStringLiteral("MOCK00000000"), QStringLiteral("EcoFlow DELTA 2 Max"), 81, 1, true);
+            QStringLiteral("MOCK00000000"), QStringLiteral("EcoFlow DELTA 2 Max"), 81, 1, true,
+            QStringLiteral("DELTA 2 Max"));
+        QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("DELTA 2 Max"));
+        QVERIFY(d[QStringLiteral("ports")].toStringList().contains(QStringLiteral("xt150")));
         QCOMPARE(d["soc"].toInt(), 100);
         QCOMPARE(d["state"].toString(), QStringLiteral("charging"));
         QCOMPARE(d["inW"].toInt(), 256);
