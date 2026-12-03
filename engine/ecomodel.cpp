@@ -47,8 +47,11 @@ QVariantMap normalize(const QVariantMap &raw,
                       const QString &deviceName,
                       int productType,
                       int model,
-                      bool online)
+                      bool online,
+                      const QString &productName)
 {
+    Q_UNUSED(productName); // Step 4 (Task 2) consumes the family profile.
+
     QVariantMap d;
     d[QStringLiteral("online")] = online;
     d[QStringLiteral("sn")] = sn;

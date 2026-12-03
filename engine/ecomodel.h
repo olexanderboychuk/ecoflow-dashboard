@@ -15,12 +15,15 @@ namespace EcoModel {
  * The normalized contract between the engine and the plasmoid. Every value the
  * UI reads is published under these keys, already scaled to human units:
  *
- * identity   online (bool), sn, deviceName, productType (int), model (int)
+ * identity   online (bool), sn, deviceName, productType (int), model (int),
+ *            family (human name, empty when unknown),
+ *            ports (QStringList of solar/acIn/car/usbc/acOut/usbA/xt150/wireless)
  * battery    soc (int %), socExact (double), soh (int %), cycles (int),
  *            energyWh (Wh remaining), capacityWh (Wh full)
  * time       timeToFullMin, timeToEmptyMin (minutes)
  * power      inW, outW (device totals), acInW, acOutW, solarW (PV total),
- *            carW, typec1W, typec2W, usb1W, usb2W, wirelessW, xt150W1, xt150W2
+ *            carW, typec1W, typec2W, typec3W, usb1W, usb2W, usb3W,
+ *            wirelessW, xt150W1, xt150W2
  * grid       acVol (V), acAmp (A), acFreq (Hz)
  * health     minCellV, maxCellV, maxVolDiffV (V), minCellT, maxCellT, bmsT,
  *            mosT, mpptT (°C)
@@ -48,7 +51,8 @@ QVariantMap normalize(const QVariantMap &raw,
                       const QString &deviceName,
                       int productType,
                       int model,
-                      bool online);
+                      bool online,
+                      const QString &productName = QString());
 
 /** One entry of /iot-open/sign/device/list → {sn, name, product, online}. */
 QVariantMap normalizeDevice(const QVariantMap &entry);

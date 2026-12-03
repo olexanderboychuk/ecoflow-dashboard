@@ -9,7 +9,8 @@ add_test(NAME signing_test COMMAND signing_test)
 
 qt6_add_executable(model_test
     model_test.cpp
-    ../engine/ecomodel.cpp)
+    ../engine/ecomodel.cpp
+    ../engine/ecofamily.cpp)
 target_include_directories(model_test PRIVATE ../engine)
 target_link_libraries(model_test PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME model_test COMMAND model_test)
@@ -28,7 +29,8 @@ qt6_add_executable(source_test
     ../engine/ecoflowengine.h
     ../engine/ecoclient.cpp
     ../engine/ecosign.cpp
-    ../engine/ecomodel.cpp)
+    ../engine/ecomodel.cpp
+    ../engine/ecofamily.cpp)
 target_include_directories(source_test PRIVATE ../engine)
 target_link_libraries(source_test PRIVATE Qt6::Core Qt6::Network Qt6::Test Plasma::Plasma5Support KF6::CoreAddons)
 add_test(NAME source_test COMMAND source_test)

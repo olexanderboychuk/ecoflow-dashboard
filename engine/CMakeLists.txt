@@ -6,7 +6,9 @@ add_library(ecoflow MODULE
     ecosign.cpp
     ecosign.h
     ecomodel.cpp
-    ecomodel.h)
+    ecomodel.h
+    ecofamily.cpp
+    ecofamily.h)
 set_target_properties(ecoflow PROPERTIES PREFIX "" OUTPUT_NAME "plasma_engine_ecoflow")
 
 target_link_libraries(ecoflow PRIVATE
