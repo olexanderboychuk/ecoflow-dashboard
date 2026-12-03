@@ -186,7 +186,7 @@ node --test tests/notify_test.js
 
 New `tests/family_test.cpp` (Qt Test, `QTEST_MAIN`):
 
-- `detectsEveryProductName` — table of all 19 product names, including `"Delta Pro 3"` and `"DELTA Pro Ultra X"`, asserting the exact `Id`.
+- `detectsEveryProductName` — 22 name→family cases: all 20 product names (including `"DELTA Pro Ultra X"`, which maps to the Ultra profile) plus the spelling variants `"Delta Pro 3"` and `"EcoFlow DELTA 2 Max"`, asserting the exact `Id`.
 - `nameMatchBeatsKeyShape` — a DELTA 2 key map with `productName = "RIVER 2 Pro"` returns `River2Pro`.
 - `keyShapeGroups` — one minimal map per factor group, asserting the expected representative `Id` and factors.
 - `profileFactors` — assert `solarFactor`, `carFactor`, `dcOutFactor`, `batteryVolFactor` for one representative of each group.
@@ -1853,7 +1853,7 @@ Panel, Ocean, alternators, meters and plugs) are out of scope.
 
 | Test | Engine sources compiled in | Covers |
 | --- | --- | --- |
-| `family_test` | `ecofamily.cpp` | 19 product names, key-shape fallback, per-family factors, port tokens |
+| `family_test` | `ecofamily.cpp` | 19 family profiles from 20 product names plus 2 spelling variants, key-shape fallback, per-family factors, port tokens |
 
 5. In `AGENTS.md`, in the "Adding a metric" paragraph, add: "If the raw key carries a unit that differs between families, add the factor to the `EcoFamily` table and a fixture to `tests/model_test.cpp`."
 
