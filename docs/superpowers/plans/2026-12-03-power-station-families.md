@@ -632,7 +632,9 @@ QVariantMap normalize(const QVariantMap &raw,
                       const QString &productName = QString());
 ```
 
-5. In the contract comment at the top of `engine/ecomodel.h`, change the `identity` line to:
+5. In `engine/ecomodel.cpp`, give the `normalize` **definition** the same 7th parameter, marked `Q_UNUSED(productName)`, exactly matching the header. A defaulted parameter declared in the header without a matching definition creates a second overload with no body, and `ecoflowprobe`, `model_test` and `source_test` fail to link with `undefined reference to EcoModel::normalize(…, QString const&)`. Only the `ecoflow` MODULE links, so `--target ecoflow` alone hides the break.
+
+6. In the contract comment at the top of `engine/ecomodel.h`, change the `identity` line to:
 
 ```
  * identity   online (bool), sn, deviceName, productType (int), model (int),
@@ -655,7 +657,7 @@ and the `power` line to include the new channels:
 **Dependencies:** Steps 1–2.
 **Do:** add the new files to all three CMake targets that compile `ecomodel.cpp`.
 **Do NOT:** add a new library target or change `PLASMOID_ID`.
-**Verification:** `cmake -B build` configures without errors; `cmake --build build --target ecoflow` fails only on the not-yet-updated `normalize` body, which Step 4 fixes.
+**Verification:** `cmake -B build` configures without errors, `cmake --build build` succeeds for every target, and `ctest --test-dir build` stays 4/4 — the module is compiled and the declaration/definition pair is complete.
 
 ### Step 4 — Rewrite `normalize` around the family profile
 
@@ -663,7 +665,7 @@ and the `power` line to include the new channels:
 **Target:** `EcoModel::normalize` (currently lines 45–250)
 **Purpose:** Detect the family once, then use its factors and aliases for every value.
 
-**Implementation:** add `#include "ecofamily.h"` next to the existing includes, then replace the entire body of `normalize` (from `{` after the parameter list through the closing `}` before `normalizeDevice`) with the code in Step 5. The replacement must keep `pick` and `normalizeDevice` untouched.
+**Implementation:** add `#include "ecofamily.h"` next to the existing includes, then replace `normalize` **from its signature line** (the `QVariantMap normalize(` line) through the closing `}` before `normalizeDevice` with the code in Step 5, so the definition carries the same 7th parameter the header declares. The replacement must keep `pick` and `normalizeDevice` untouched.
 
 **Inputs / Outputs:** raw quota map + identity → normalized map.
 **State:** none.
