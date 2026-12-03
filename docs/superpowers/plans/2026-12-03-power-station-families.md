@@ -1887,6 +1887,22 @@ Expected:
 - `ctest` reports 5/5 tests passed (`signing_test`, `model_test`, `client_test`, `source_test`, `family_test`).
 - `node --test` reports 12 passing cases.
 
+Precondition (fixed in this plan, `main.qml:27`): `onExternalData` read
+`String(data).trimmed()`. `trimmed()` is not a `String` method, so the handler threw a
+`TypeError` on every external-data event and `plasmoidviewer … mock` never set
+`externalMock`. It now uses `.trim()`.
+
+How to read the manual preview on a Qt 6.11 host: QML `console.log` output and QML type
+errors go to journald, not the terminal — use
+`journalctl --user --since "1 minute ago" --no-pager`. The preview uses the **installed**
+engine plugin, so point Qt at the freshly built one and a plasmoid copy outside the system
+paths instead of installing as root:
+
+```bash
+QT_PLUGIN_PATH=<dir containing plasma_engine_ecoflow.so> XDG_DATA_HOME=<dir with a plasmoid copy> \
+  QT_QPA_PLATFORM=offscreen timeout 25 plasmoidviewer -a io.github.olexanderboychuk.ecoflowdashboard mock
+```
+
 Then run the manual checks:
 
 ```bash

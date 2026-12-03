@@ -24,7 +24,7 @@ PlasmoidItem {
     property bool previewMock: false
     readonly property bool mockMode: root.previewMock || root.externalMock
     onExternalData: (mimetype, data) => {
-        root.externalMock = String(data).trimmed() === "mock";
+        root.externalMock = String(data).trim() === "mock";
     }
     // The engine parses the source string; the UI only formats it. Mock mode
     // drives the whole widget with synthetic telemetry, no keys, no network.
