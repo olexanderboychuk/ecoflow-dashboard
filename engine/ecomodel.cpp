@@ -104,9 +104,13 @@ QVariantMap normalize(const QVariantMap &raw,
         "bms_full_cap", "bmsFullCapMah", "bmsDesignCap"}, 1.0, -1);
     if (volV > 0 && remainMah > 0) {
         d[QStringLiteral("energyWh")] = qRound(remainMah * volV / 1000.0);
+    } else {
+        d[QStringLiteral("energyWh")] = -1;
     }
     if (volV > 0 && fullMah > 0) {
         d[QStringLiteral("capacityWh")] = qRound(fullMah * volV / 1000.0);
+    } else {
+        d[QStringLiteral("capacityWh")] = -1;
     }
 
     // Time, minutes as reported by the EMS.
@@ -169,9 +173,13 @@ QVariantMap normalize(const QVariantMap &raw,
     const double hv = pick(raw, {"hs_yj751_pd_appshow_addr.inHvMpptPwr"}, 1.0, -1);
     const double lv = pick(raw, {"hs_yj751_pd_appshow_addr.inLvMpptPwr"}, 1.0, -1);
 
-    const double dcInVol = pick(raw, {"inv.dcInVol"}, 0.001, -1);
-    const double dcInAmp = pick(raw, {"inv.dcInAmp"}, 0.001, -1);
-    const double dcInSolar = (dcInVol > 0 && dcInAmp >= 0) ? dcInVol * dcInAmp : -1;
+    const double dcInVolRaw = firstValue(raw, {"inv.dcInVol"});
+    const double dcInAmpRaw = firstValue(raw, {"inv.dcInAmp"});
+    // A reported 0 V / 0 A pair is a real reading of "no solar attached", so
+    // presence decides, not the value: -1 only when a key is absent.
+    const double dcInSolar = (!std::isnan(dcInVolRaw) && !std::isnan(dcInAmpRaw))
+        ? (dcInVolRaw * 0.001) * (dcInAmpRaw * 0.001)
+        : -1;
 
     const double mpptSum = (mppt1 < 0 ? 0.0 : mppt1) + (mppt2 < 0 ? 0.0 : mppt2);
     const double pvSum = (pvH < 0 ? 0.0 : pvH) + (pvL < 0 ? 0.0 : pvL)
@@ -322,13 +330,17 @@ QVariantMap normalize(const QVariantMap &raw,
         }
         const double currentMa = std::isnan(batteryMa) ? flatAmp : batteryMa;
         const double totalIn = firstValue(raw, {
-            "pd.wattsInSum", "powInSumW", "pow_in_sum_w"});
+            "pd.wattsInSum", "powInSumW", "pow_in_sum_w",
+            "hs_yj751_pd_appshow_addr.wattsInSum"});
         const double totalOut = firstValue(raw, {
-            "pd.wattsOutSum", "powOutSumW", "pow_out_sum_w"});
+            "pd.wattsOutSum", "powOutSumW", "pow_out_sum_w",
+            "hs_yj751_pd_appshow_addr.wattsOutSum"});
         double invIn = firstValue(raw, {
-            "pd.invInWatts", "inv.inputWatts", "powGetAcIn", "pow_get_ac_in"});
+            "pd.invInWatts", "inv.inputWatts", "powGetAcIn", "pow_get_ac_in",
+            "hs_yj751_pd_appshow_addr.inAcC20Pwr"});
         double invOut = firstValue(raw, {
-            "pd.invOutWatts", "inv.outputWatts", "powGetAc", "pow_get_ac"});
+            "pd.invOutWatts", "inv.outputWatts", "powGetAc", "powGetAcLvOut",
+            "pow_get_ac", "pow_get_ac_lv_out"});
         if (std::isnan(invIn) || std::isnan(invOut)) {
             // No inverter figures: fall back to the device totals.
             if (std::isnan(invIn)) {
