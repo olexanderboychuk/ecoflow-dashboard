@@ -67,8 +67,9 @@ QVariantMap mockRaw(int step)
     put("bms_bmsStatus.temp", 28);
     put("bms_bmsStatus.maxMosTemp", 34);
 
-    // CV charge stage; the direction the UI shows comes from pd.chgDsgState.
+    // CV charge stage on a plugged-in pack: the device screen shows "Charging".
     put("bms_emsStatus.chgState", 2);
+    put("bms_emsStatus.chgLinePlug", 1);
     put("bms_emsStatus.chgRemainTime", 0);
     put("bms_emsStatus.dsgRemainTime", 400);
     put("bms_emsStatus.maxChargeSoc", 90);
@@ -76,7 +77,10 @@ QVariantMap mockRaw(int step)
 
     put("pd.wattsInSum", wattsIn);
     put("pd.wattsOutSum", wattsOut);
-    put("pd.chgDsgState", 1);
+    put("pd.chgDsgState", 2);
+    put("pd.invInWatts", wattsIn);
+    put("pd.invOutWatts", wattsOut);
+    put("bms_bmsStatus.amp", 0);
     put("pd.carWatts", 0.0);
     put("pd.typec1Watts", 0.0);
     put("pd.typec2Watts", 0.0);

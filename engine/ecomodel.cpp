@@ -87,8 +87,8 @@ QVariantMap normalize(const QVariantMap &raw,
     // reported is -1, not 0: `0 W` means "idle", `—` means "unreported".
     d[QStringLiteral("inW")] = qRound(pick(raw, {"pd.wattsInSum", "powInSumW"}, 1.0, -1));
     d[QStringLiteral("outW")] = qRound(pick(raw, {"pd.wattsOutSum", "powOutSumW"}, 1.0, -1));
-    d[QStringLiteral("acInW")] = qRound(pick(raw, {"inv.inputWatts", "pd.invInWatts", "powGetAcIn"}, 1.0, -1));
-    d[QStringLiteral("acOutW")] = qRound(pick(raw, {"inv.outputWatts", "pd.invOutWatts", "powGetAcLvOut"}, 1.0, -1));
+    d[QStringLiteral("acInW")] = qRound(pick(raw, {"pd.invInWatts", "inv.inputWatts", "powGetAcIn"}, 1.0, -1));
+    d[QStringLiteral("acOutW")] = qRound(pick(raw, {"pd.invOutWatts", "inv.outputWatts", "powGetAcLvOut"}, 1.0, -1));
 
     // Solar: DELTA 2 family reports two MPPT inputs; DELTA Pro 3 reports
     // powGetPvH/powGetPvL. Sum only the channels that reported.
@@ -171,14 +171,19 @@ QVariantMap normalize(const QVariantMap &raw,
 
     // State: charging / discharging / idle.
     //
-    // cmsChgDsgState (DELTA Pro 3, DELTA 3, RIVER 3): 0 idle, 1 discharging,
-    // 2 charging. pd.chgDsgState (DELTA 2, DELTA 2 Max, DELTA Max): 0
-    // discharging, 1 charging — the same state the device screen shows.
+    // DELTA Pro 3 / DELTA 3 / RIVER 3 report cmsChgDsgState; DELTA 2 /
+    // DELTA 2 Max / DELTA Max report pd.chgDsgState. Both use the same encoding:
+    // 0 = idle, 1 = discharging, 2 = charging. The cms field wins when both are
+    // present.
     //
-    // bms_emsStatus/ems.chgState must not be read as a direction on the DELTA
-    // 2/Pro family: there it is the charge stage (CC/CV/UPS), so a full pack in
-    // CV reads as "discharging". When neither explicit field is present, infer
-    // the direction from the device power balance instead.
+    // bms_emsStatus/ems.chgState is the charge stage (CC/CV/UPS), not a
+    // direction: on a full pack it can read CC while the cable is plugged and
+    // no current flows, so it is only used as a last resort together with
+    // chgLinePlug. When no direction field exists, the physical truth decides:
+    //
+    //   1. the battery current bms_bmsStatus.amp (mA, negative = discharging),
+    //   2. the device power totals (all inputs vs all outputs),
+    //   3. the inverter pair (pd.invInWatts/pd.invOutWatts, then inv.*).
     const double cmsState = firstValue(raw, {"cmsChgDsgState", "bmsChgDsgState"});
     const double pdState = firstValue(raw, {"pd.chgDsgState"});
     QString state = QStringLiteral("idle");
@@ -189,19 +194,52 @@ QVariantMap normalize(const QVariantMap &raw,
             state = QStringLiteral("discharging");
         }
     } else if (!std::isnan(pdState)) {
-        if (pdState == 1) {
+        if (pdState == 2) {
             state = QStringLiteral("charging");
-        } else if (pdState == 0) {
+        } else if (pdState == 1) {
             state = QStringLiteral("discharging");
         }
     } else {
-        const double in = firstValue(raw, {"pd.wattsInSum", "powInSumW"});
-        const double out = firstValue(raw, {"pd.wattsOutSum", "powOutSumW"});
-        if (!std::isnan(in) && !std::isnan(out)) {
-            if (in > out + 5) {
-                state = QStringLiteral("charging");
-            } else if (out > in + 5) {
+        const double batteryMa = firstValue(raw, {"bms_bmsStatus.amp", "bmsMaster.amp"});
+        const double totalIn = firstValue(raw, {"pd.wattsInSum", "powInSumW"});
+        const double totalOut = firstValue(raw, {"pd.wattsOutSum", "powOutSumW"});
+        double invIn = firstValue(raw, {"pd.invInWatts", "inv.inputWatts", "powGetAcIn"});
+        double invOut = firstValue(raw, {"pd.invOutWatts", "inv.outputWatts", "powGetAcLvOut"});
+        if (std::isnan(invIn) || std::isnan(invOut)) {
+            // No inverter figures: fall back to the device totals.
+            if (std::isnan(invIn)) {
+                invIn = totalIn;
+            }
+            if (std::isnan(invOut)) {
+                invOut = totalOut;
+            }
+        }
+        const double plug = firstValue(raw, {"bms_emsStatus.chgLinePlug", "ems.chgLinePlug"});
+        const double emsChgState = firstValue(raw, {"bms_emsStatus.chgState", "ems.chgState"});
+
+        if (!std::isnan(batteryMa) && batteryMa <= -500) {
+            state = QStringLiteral("discharging");
+        } else if (!std::isnan(batteryMa) && batteryMa >= 500) {
+            state = QStringLiteral("charging");
+        } else if (!std::isnan(totalIn) && !std::isnan(totalOut)) {
+            // Totals include solar and car input as well as AC, unlike the
+            // inverter pair.
+            if (totalOut > totalIn + 5) {
                 state = QStringLiteral("discharging");
+            } else if (totalIn > totalOut + 5) {
+                state = QStringLiteral("charging");
+            } else if (!std::isnan(plug) && plug != 0 && !std::isnan(emsChgState)
+                && (emsChgState == 1 || emsChgState == 2)) {
+                state = QStringLiteral("charging");
+            }
+        } else if (!std::isnan(invIn) && !std::isnan(invOut)) {
+            if (invOut > invIn + 5) {
+                state = QStringLiteral("discharging");
+            } else if (invIn > invOut + 5) {
+                state = QStringLiteral("charging");
+            } else if (!std::isnan(plug) && plug != 0 && !std::isnan(emsChgState)
+                && (emsChgState == 1 || emsChgState == 2)) {
+                state = QStringLiteral("charging");
             }
         }
     }

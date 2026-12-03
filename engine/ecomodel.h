@@ -30,6 +30,14 @@ namespace EcoModel {
  * status     state ("charging"/"discharging"/"idle"), lastSeen (UTC ms),
  *            error ("" when clean)
  *
+ * `state` comes from the device's own direction field: cmsChgDsgState on
+ * DELTA Pro 3 / DELTA 3 / RIVER 3, pd.chgDsgState on DELTA 2 / DELTA 2 Max /
+ * DELTA Max. Both encode 0 = idle, 1 = discharging, 2 = charging. When no
+ * direction field exists, the physical readings decide — battery current first,
+ * then the device power totals, then the inverter pair, then a plugged pack
+ * that is still in a charge stage. ems.chgState is the charge stage (CC/CV/UPS),
+ * not a direction.
+ *
  * Every numeric key is -1 when the device did not report it (booleans false),
  * never a fabricated 0 — `0 W` means idle, `—` means unreported. Exceptions:
  * the grid values (acVol, acAmp, acFreq) and packCount fall back to 0, which
