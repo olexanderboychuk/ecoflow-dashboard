@@ -56,14 +56,17 @@ int main(int argc, char *argv[])
     QCommandLineOption secretKeyOption(QStringLiteral("secret-key"), "Developer secret key (or ECOFLOW_SECRET_KEY)", QStringLiteral("secret"));
     QCommandLineOption hostOption(QStringLiteral("host"), "API host, default api-e.ecoflow.com", QStringLiteral("host"), QStringLiteral("api-e.ecoflow.com"));
     QCommandLineOption snOption(QStringLiteral("sn"), "Device serial (or ECOFLOW_SN)", QStringLiteral("sn"));
+    QCommandLineOption productOption(QStringLiteral("product"),
+        "Product name for family scaling (e.g. \"DELTA 2 Max\"); optional", QStringLiteral("name"));
     QCommandLineOption listOption(QStringLiteral("list"), "List devices bound to the key instead of reading one device");
     QCommandLineOption jsonOption(QStringLiteral("json"), "Print the normalized map as JSON");
-    parser.addOptions({accessKeyOption, secretKeyOption, hostOption, snOption, listOption, jsonOption});
+    parser.addOptions({accessKeyOption, secretKeyOption, hostOption, snOption, productOption, listOption, jsonOption});
     parser.process(app);
 
     const QString accessKey = pickValue(parser, "access-key", "ECOFLOW_ACCESS_KEY");
     const QString secretKey = pickValue(parser, "secret-key", "ECOFLOW_SECRET_KEY");
     const QString host = pickValue(parser, "host", "ECOFLOW_HOST");
+    const QString product = pickValue(parser, "product", "ECOFLOW_PRODUCT");
     if (accessKey.isEmpty() || secretKey.isEmpty()) {
         fprintf(stderr, "access key and secret key are required (--access-key/--secret-key or env)\n");
         return 2;
@@ -123,7 +126,7 @@ int main(int argc, char *argv[])
     }
 
     const QVariantMap raw = EcoClient::quotaProperties(root);
-    const QVariantMap d = EcoModel::normalize(raw, sn, QString(), 0, 0, true);
+    const QVariantMap d = EcoModel::normalize(raw, sn, QString(), 0, 0, true, product);
 
     if (parser.isSet(jsonOption)) {
         printf("%s\n", QJsonDocument(QJsonObject::fromVariantMap(d)).toJson(QJsonDocument::Compact).constData());
@@ -131,6 +134,9 @@ int main(int argc, char *argv[])
     }
 
     printRow("serial", d[QStringLiteral("sn")].toString());
+    printRow("family", d[QStringLiteral("family")].toString().isEmpty()
+        ? QStringLiteral("(key shape)")
+        : d[QStringLiteral("family")].toString());
     printRow("state", d[QStringLiteral("state")].toString());
     printRow("soc", QString::number(d[QStringLiteral("soc")].toInt()) + "%");
     printRow("exact soc", QString::number(d[QStringLiteral("socExact")].toDouble(), 'f', 1) + "%");

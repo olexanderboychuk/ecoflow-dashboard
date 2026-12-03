@@ -215,39 +215,66 @@ void Source::publish(const QVariantMap &data)
 
 void Source::publishMock()
 {
-    QVariantMap d = EcoModel::normalize(mockRaw(m_mockStep), QStringLiteral("MOCK00000000"), QStringLiteral("EcoFlow DELTA 2 Max"), 81, 1, true);
+    QVariantMap d = EcoModel::normalize(mockRaw(m_mockStep), QStringLiteral("MOCK00000000"),
+                                        QStringLiteral("EcoFlow DELTA 2 Max"), 81, 1, true,
+                                        QStringLiteral("DELTA 2 Max"));
     d[QStringLiteral("mock")] = true;
     publish(d);
 }
 
-void Source::get(const QUrl &url, const QVector<QPair<QString, QString>> &query, std::function<void(const QJsonObject &)> onReply)
+void Source::get(const QUrl &url,
+                 const QVector<QPair<QString, QString>> &query,
+                 std::function<void(const QJsonObject &)> onReply,
+                 bool reportErrors)
 {
     if (m_accessKey.isEmpty() || m_secretKey.isEmpty()) {
-        QVariantMap d;
-        d[QStringLiteral("error")] = QStringLiteral("access key and secret key are not configured");
-        publish(d);
+        if (reportErrors) {
+            QVariantMap d;
+            d[QStringLiteral("error")] = QStringLiteral("access key and secret key are not configured");
+            publish(d);
+        }
         return;
     }
 
     QNetworkReply *reply = m_nam->get(EcoClient::signedGet(m_accessKey, m_secretKey, url, query));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, onReply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, onReply, reportErrors] {
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
-            QVariantMap d;
-            d[QStringLiteral("error")] = QStringLiteral("network: %1").arg(reply->errorString());
-            d[QStringLiteral("online")] = false;
-            publish(d);
+            if (reportErrors) {
+                QVariantMap d;
+                d[QStringLiteral("error")] = QStringLiteral("network: %1").arg(reply->errorString());
+                d[QStringLiteral("online")] = false;
+                publish(d);
+            }
             return;
         }
         const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
         if (!doc.isObject()) {
-            QVariantMap d;
-            d[QStringLiteral("error")] = QStringLiteral("unparsable reply");
-            publish(d);
+            if (reportErrors) {
+                QVariantMap d;
+                d[QStringLiteral("error")] = QStringLiteral("unparsable reply");
+                publish(d);
+            }
             return;
         }
         onReply(doc.object());
     });
+}
+
+void Source::fetchProductName()
+{
+    get(EcoClient::listUrl(m_host), {}, [this](const QJsonObject &root) {
+        for (const QJsonValue &v : EcoClient::deviceList(root)) {
+            const QJsonObject device = v.toObject();
+            if (device.value(QStringLiteral("sn")).toString() == m_sn) {
+                m_productName = device.value(QStringLiteral("productName")).toString();
+                // A device whose productName is empty still stops the retries;
+                // key-shape detection covers it from then on.
+                m_identityResolved = true;
+                return;
+            }
+        }
+    }, false);
 }
 
 void Source::poll()
@@ -284,6 +311,9 @@ void Source::poll()
             publish(d);
             return;
         }
+        if (!m_identityResolved) {
+            fetchProductName();
+        }
         const QVector<QPair<QString, QString>> query = {{QStringLiteral("sn"), m_sn}};
         get(EcoClient::quotaUrl(m_host, m_sn), query, [this](const QJsonObject &root) {
             const QString error = EcoClient::apiError(root);
@@ -294,7 +324,7 @@ void Source::poll()
                 publish(d);
                 return;
             }
-            publish(EcoModel::normalize(EcoClient::quotaProperties(root), m_sn, QString(), 0, 0, true));
+            publish(EcoModel::normalize(EcoClient::quotaProperties(root), m_sn, QString(), 0, 0, true, m_productName));
         });
         return;
     }

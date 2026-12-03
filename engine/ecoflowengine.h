@@ -58,15 +58,21 @@ public Q_SLOTS:
 
 private:
     void parse(const QString &source);
-    void get(const QUrl &url, const QVector<QPair<QString, QString>> &query, std::function<void(const QJsonObject &)> onReply);
+    void get(const QUrl &url,
+             const QVector<QPair<QString, QString>> &query,
+             std::function<void(const QJsonObject &)> onReply,
+             bool reportErrors = true);
     void publishMock();
     void publish(const QVariantMap &data);
+    void fetchProductName();
 
     Mode m_mode = Mode::Off;
     QString m_accessKey;
     QString m_secretKey;
     QString m_host;
     QString m_sn;
+    QString m_productName;
+    bool m_identityResolved = false;
     int m_mockIntervalMs = 1000;
 
     QNetworkAccessManager *m_nam = nullptr;
