@@ -1668,7 +1668,6 @@ add_test(NAME family_test COMMAND family_test)
                               QStringLiteral("acOut")}));
     }
 
-    // The family and its port tokens travel with every sample.
     // A key the device never reported stays -1, including the lifetime totals.
     void unreportedCapacityIsNegative()
     {
@@ -1726,6 +1725,7 @@ add_test(NAME family_test COMMAND family_test)
         QCOMPARE(none[QStringLiteral("solarW")].toInt(), -1);
     }
 
+    // The family and its port tokens travel with every sample.
     void familyAndPortsArePublished()
     {
         const QVariantMap d = EcoModel::normalize(delta2Max(), QStringLiteral("SN"), QString(),
