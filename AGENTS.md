@@ -44,7 +44,7 @@ Adding a metric = extend `EcoModel::normalize` (raw dotted-key aliases, e.g. `bm
 
 **Signing** (`engine/ecosign.cpp`): canonical string = request's own params sorted lexicographically, then `accessKey=…&nonce=…&timestamp=…`; `sign = lowercase-hex HMAC-SHA256(secretKey, canonical)`. Headers `accessKey`, `nonce` (6 digits), `timestamp` (UTC ms), `sign`. Query params must precede the auth fields; a bodyless GET must carry **no** `Content-Type` header. The verified vectors are recorded in `engine/ecosign.h:16-31` and asserted by `tests/signing_test.cpp:19` — the signing rules are proven, not guessed; do not change canonical-string order without updating both.
 
-**Polling cadence**: `Eco::Engine` sets `setMinimumPollingInterval(15000)` (`engine/ecoflowengine.cpp:340`); the consumer's `DataSource.interval` emits `updateRequested()` → `Source::poll()`. `updateSourceEvent` returns `false`; `publish()` calls `forceImmediateUpdate()` so a completed reply never waits for the next interval. Config `pollSeconds` clamps to 15–300 to match the engine floor. A live device source fires exactly one extra signed `GET /device/list` per poll until the product name for its serial is cached (`fetchProductName`, `engine/ecoflowengine.cpp:264`); the lookup is silent — it never publishes data, `error` or `online: false` — and never repeats once resolved. `normalize`'s trailing `productName` argument drives `EcoFamily::detect`, which falls back to the raw key shape while the name is unresolved.
+**Polling cadence**: `Eco::Engine` sets `setMinimumPollingInterval(15000)` (`engine/ecoflowengine.cpp:340`); the consumer's `DataSource.interval` emits `updateRequested()` → `Source::poll()`. `updateSourceEvent` returns `false`; `publish()` calls `forceImmediateUpdate()` so a completed reply never waits for the next interval. Config `pollSeconds` clamps to 15–300 to match the engine floor. A live device source fires exactly one extra signed `GET /device/list` per poll while the device's identity is unresolved (`fetchProductName`, `engine/ecoflowengine.cpp:264`); the lookup stops once the serial is found — even when its product name is empty — is silent (it never publishes data, `error` or `online: false`), and never repeats once resolved. `normalize`'s trailing `productName` argument drives `EcoFamily::detect`, which falls back to the raw key shape whenever the product name is empty.
 
 ## Key Directories
 
@@ -116,7 +116,7 @@ Before `cmake --install`, run the probe as `./build/tools/ecoflowprobe`. Flags: 
 - `plasmoid/contents/config/main.xml` — every persisted setting; new settings need an `<entry>` here **and** a `cfg_` binding in config QML.
 - `plasmoid/metadata.json` — `KPackageStructure`, `KPlugin.Id` (must equal `PLASMOID_ID` in root `CMakeLists.txt`), `X-Plasma-API-Minimum-Version: 6.0`, `X-Plasma-MainScript: ui/main.qml`.
 - `CMakeLists.txt` (root) — `PLASMOID_ID`, subdirectory order, plasmoid install rule; `tests/CMakeLists.txt` — `qt6_add_executable` per test + `add_test` names.
-- `tests/model_test.cpp` — scaling fixtures across the families (legacy DELTA 2 Max / DELTA Pro, flat snake and camel DELTA 3 shapes, `hs_yj751_*` DELTA Pro Ultra and Ultra X, inverter-only RIVER Mini, missing keys) that any `normalize` change must keep passing.
+- `tests/model_test.cpp` — scaling fixtures across the families (legacy DELTA 2 Max / DELTA Pro, flat snake and camel DELTA 3 shapes, `hs_yj751_*` DELTA Pro Ultra, `cms_batt_*`/`pow_get_*` DELTA Pro Ultra X, inverter-only RIVER Mini, missing keys) that any `normalize` change must keep passing.
 
 ## Runtime/Tooling Preferences
 
@@ -137,7 +137,7 @@ Five registered ctest targets, each compiling engine sources directly (a new tes
 | `model_test` | `ecomodel.cpp`, `ecofamily.cpp` | unit scaling (`mAh×mV/1000` → Wh, ×0.1 car watts, mV → V), per-family factor fixtures, family aliases, extra packs, device naming, `-1` for absent keys, mock contract |
 | `client_test` | `ecosign.cpp`, `ecoclient.cpp` | URL shape, signed headers (6-digit nonce, 13-digit timestamp, 64-char sign), no `Content-Type` on quota GET, `apiError` for `code != "0"` |
 | `source_test` | all engine sources | live `Eco::Source` + `connectVisualization` delivers a mock sample within 1.5 s despite a 60 s polling interval |
-| `family_test` | `ecofamily.cpp` | 19 product names, key-shape fallback, per-family factors, port tokens |
+| `family_test` | `ecofamily.cpp` | 20 product names for 19 profiles (Ultra X folds into Ultra), with two spelling variants, key-shape fallback, per-family factors, port tokens |
 
 ```bash
 ctest --test-dir build --output-on-failure

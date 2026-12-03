@@ -187,7 +187,7 @@ Five offline test binaries, compiled against the engine sources directly:
 | `model_test` | unit scaling (`mAh × mV / 1000` → Wh, ×0.1 car watts, mV → V), family key aliases, extra packs, `-1` for absent keys, mock contract |
 | `client_test` | URL shape, signed headers, no `Content-Type` on the quota GET, API error strings |
 | `source_test` | a live `Eco::Source` delivers a mock sample within 1.5 s despite a 60 s polling interval |
-| `family_test` | 19 product names, key-shape fallback, per-family unit factors, port tokens |
+| `family_test` | 20 product names for 19 profiles (Ultra X folds into Ultra), with two spelling variants, key-shape fallback, per-family unit factors, port tokens |
 
 Tests run offline with inline fixtures — no network, no secrets.
 
