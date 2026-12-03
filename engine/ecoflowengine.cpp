@@ -266,7 +266,7 @@ void Source::fetchProductName()
     get(EcoClient::listUrl(m_host), {}, [this](const QJsonObject &root) {
         for (const QJsonValue &v : EcoClient::deviceList(root)) {
             const QJsonObject device = v.toObject();
-            if (device.value(QStringLiteral("sn")).toString() == m_sn) {
+            if (device.value(QStringLiteral("sn")).toString().compare(m_sn, Qt::CaseInsensitive) == 0) {
                 m_productName = device.value(QStringLiteral("productName")).toString();
                 // A device whose productName is empty still stops the retries;
                 // key-shape detection covers it from then on.
