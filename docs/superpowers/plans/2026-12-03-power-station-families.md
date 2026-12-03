@@ -204,6 +204,10 @@ New `tests/family_test.cpp` (Qt Test, `QTEST_MAIN`):
 - `deltaProUltraHsKeysAndBpInfoPacks` — `hs_yj751_pd_appshow_addr.soc`, AC branch sum, HV/LV solar, `hs_yj751_pd_bp_addr.bpInfo.0.bpSoc`.
 - `deltaProUltraXCmsScaling` — `cms_batt_soc`, `cms_batt_vol` V, `pow_get_ac`, `pow_get_pv`.
 - `riverMiniInverterOnly` — `inv.soc`, `pd.wattsInSum`, `inv.inputWatts`, `inv.dcInVol` × `inv.dcInAmp`.
+- `unreportedCapacityIsNegative` — empty telemetry publishes `energyWh == -1` and `capacityWh == -1`.
+- `deltaPro3AcLvOutputDrivesState` — `{powGetAcIn: 0, powGetAcLvOut: 100}` → `state == "discharging"`.
+- `deltaProUltraTotalsDriveState` — `hs_yj751_pd_appshow_addr.wattsInSum: 0` + `.wattsOutSum: 100` → `inW 0`, `outW 100`, `state == "discharging"`.
+- `reportedZeroDcInputIsZeroSolar` — `inv.dcInVol: 0` + `inv.dcInAmp: 0` → `solarW == 0`; neither key → `-1`.
 - `familyAndPortsArePublished` — `family == "DELTA 2 Max"`, `ports` contains `solar`, does not contain `wireless` for a RIVER.
 - Existing tests (`delta2MaxScaling`, `deltaProAliases`, `deltaPro3Aliases`, `missingKeysAreNegative`, state tests) must pass unchanged.
 
@@ -1665,6 +1669,63 @@ add_test(NAME family_test COMMAND family_test)
     }
 
     // The family and its port tokens travel with every sample.
+    // A key the device never reported stays -1, including the lifetime totals.
+    void unreportedCapacityIsNegative()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("pd.wattsOutSum"), QStringLiteral("100"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA 2 Max"));
+        QCOMPARE(d[QStringLiteral("energyWh")].toInt(), -1);
+        QCOMPARE(d[QStringLiteral("capacityWh")].toInt(), -1);
+    }
+
+    // DELTA Pro 3 keeps its flat camelCase AC-output alias for state inference.
+    void deltaPro3AcLvOutputDrivesState()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("powGetAcIn"), QStringLiteral("0"));
+        raw.insert(QStringLiteral("powGetAcLvOut"), QStringLiteral("100"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro 3"));
+        QCOMPARE(d[QStringLiteral("state")].toString(), QStringLiteral("discharging"));
+    }
+
+    // DELTA Pro Ultra keeps its totals inside the hs_yj751 block, and state
+    // must read them.
+    void deltaProUltraTotalsDriveState()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.wattsInSum"), QStringLiteral("0"));
+        raw.insert(QStringLiteral("hs_yj751_pd_appshow_addr.wattsOutSum"), QStringLiteral("100"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(d[QStringLiteral("inW")].toInt(), 0);
+        QCOMPARE(d[QStringLiteral("outW")].toInt(), 100);
+        QCOMPARE(d[QStringLiteral("state")].toString(), QStringLiteral("discharging"));
+    }
+
+    // A RIVER Max/Pro with no panels attached reports 0 V / 0 A. That is a
+    // reading of "no solar", not a missing measurement.
+    void reportedZeroDcInputIsZeroSolar()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("inv.dcInVol"), QStringLiteral("0"));
+        raw.insert(QStringLiteral("inv.dcInAmp"), QStringLiteral("0"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("RIVER Max"));
+        QCOMPARE(d[QStringLiteral("solarW")].toInt(), 0);
+
+        const QVariantMap none = EcoModel::normalize(QVariantMap(), QStringLiteral("SN"),
+                                                     QString(), 0, 0, true,
+                                                     QStringLiteral("RIVER Max"));
+        QCOMPARE(none[QStringLiteral("solarW")].toInt(), -1);
+    }
+
     void familyAndPortsArePublished()
     {
         const QVariantMap d = EcoModel::normalize(delta2Max(), QStringLiteral("SN"), QString(),
