@@ -9,9 +9,14 @@ EcoFlow Open API directly from your desktop with signed requests — no server, 
 cloud relay, no third-party account. Your access key and secret key stay in
 Plasma's own configuration on your machine.
 
-Works with DELTA 2 Max, DELTA Pro and DELTA Pro 3 (the normalisation and unit
-scaling is tested against real key layouts for all three), plus any device that
-reports the same status keys.
+Works with the DELTA and RIVER battery power stations. Unit scaling and key
+layout are verified for DELTA 2, DELTA 2 Max, DELTA 3 Max Plus, DELTA Max,
+DELTA Pro, DELTA Pro 3, DELTA Pro Ultra and RIVER 2 Pro. DELTA 3, DELTA 3 Plus,
+DELTA 3 1500, DELTA Mini, DELTA Pro Ultra X, RIVER 2, RIVER 2 Max, RIVER 3,
+RIVER 3 Plus, RIVER Max, RIVER Pro and RIVER Mini are supported on a best-effort
+basis from their documented telemetry layouts and are marked unverified until a
+live capture confirms them. Other EcoFlow products (PowerStream, Glacier, Wave, Smart Home
+Panel, Ocean, alternators, meters and plugs) are out of scope.
 
 **In one line:** add the widget to the panel, paste your access key, secret key
 and serial, and the ring in the panel shows SOC; clicking it opens the panel in
@@ -115,6 +120,7 @@ are never echoed.
 ecoflowprobe --list                                   # devices bound to the key
 ecoflowprobe --sn <your-serial>                       # normalized telemetry
 ecoflowprobe --json                                   # the same as compact JSON
+ecoflowprobe --product "RIVER 2 Pro" --sn <your-serial>  # force the family used for unit scaling when the automatic device-list lookup is unavailable
 ECOFLOW_ACCESS_KEY=… ECOFLOW_SECRET_KEY=… ECOFLOW_SN=… ecoflowprobe
 ```
 
@@ -135,6 +141,7 @@ EcoFlow cloud
            ecosign:  canonical string + HMAC-SHA256 sign, nonce, timestamp
            ecoclient: URLs, signed QNetworkRequest, reply → JSON
            ecomodel:  raw dotted keys → normalized map in human units
+           ecofamily: family profiles: detection, unit factors, port tokens
         │
         ▼
   plasmoid/  Plasma5Support.DataSource { engine: "ecoflow" }
@@ -172,7 +179,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Four offline test binaries, compiled against the engine sources directly:
+Five offline test binaries, compiled against the engine sources directly:
 
 | Test | Covers |
 | --- | --- |
@@ -180,6 +187,7 @@ Four offline test binaries, compiled against the engine sources directly:
 | `model_test` | unit scaling (`mAh × mV / 1000` → Wh, ×0.1 car watts, mV → V), family key aliases, extra packs, `-1` for absent keys, mock contract |
 | `client_test` | URL shape, signed headers, no `Content-Type` on the quota GET, API error strings |
 | `source_test` | a live `Eco::Source` delivers a mock sample within 1.5 s despite a 60 s polling interval |
+| `family_test` | 19 product names, key-shape fallback, per-family unit factors, port tokens |
 
 Tests run offline with inline fixtures — no network, no secrets.
 

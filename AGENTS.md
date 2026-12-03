@@ -17,6 +17,7 @@ engine/ecoflowengine.cpp  Eco::Engine (DataEngine)
        ├─ engine/ecoclient.cpp     URLs, signed QNetworkRequest, reply → QJsonObject
        ├─ engine/ecosign.cpp       canonical string + HMAC-SHA256 sign, nonce, timestamp
        ├─ engine/ecomodel.cpp      raw dotted keys → normalized QVariantMap
+       ├─ engine/ecofamily.cpp     family table: detection, unit factors, port tokens
        └─ publish()                setData(key,value) + forceImmediateUpdate()
   ▼
 plasmoid/contents/ui/main.qml       Plasma5Support.DataSource { engine: "ecoflow" }
@@ -26,7 +27,7 @@ plasmoid/contents/ui/main.qml       Plasma5Support.DataSource { engine: "ecoflow
        └─ format.js (F.*)           number → display string
 ```
 
-**Source string is the request grammar** (`Eco::Source::parse`, `engine/ecoflowengine.cpp:160`):
+**Source string is the request grammar** (`Eco::Source::parse`, `engine/ecoflowengine.cpp:168`):
 
 | Source | Effect |
 | --- | --- |
@@ -35,24 +36,24 @@ plasmoid/contents/ui/main.qml       Plasma5Support.DataSource { engine: "ecoflow
 | `mock\|<intervalMs>` (floor 250 ms) | synthetic telemetry, no keys, no network |
 | `off` | no data |
 
-Empty key fields fall back to `ECOFLOW_ACCESS_KEY` / `ECOFLOW_SECRET_KEY` / `ECOFLOW_HOST` / `ECOFLOW_SN` (`envOr`, `engine/ecoflowengine.cpp:28`; default host `api-e.ecoflow.com` at `:181`) — the seam used by `ecoflowprobe`, `plasmoidviewer` and tests.
+Empty key fields fall back to `ECOFLOW_ACCESS_KEY` / `ECOFLOW_SECRET_KEY` / `ECOFLOW_HOST` / `ECOFLOW_SN` (`envOr`, `engine/ecoflowengine.cpp:28`; default host `api-e.ecoflow.com` at `:189`) — the seam used by `ecoflowprobe`, `plasmoidviewer` and tests.
 
-**The normalized key contract** (documented at `engine/ecomodel.h:15-31`, produced by `EcoModel::normalize`, `engine/ecomodel.cpp:45`) is the only interface between engine and UI. Every value arrives already scaled to human units; `-1` means "device did not report this". Keys: `online`, `sn`, `deviceName`, `productType`, `model`, `soc`, `socExact`, `soh`, `cycles`, `energyWh`, `capacityWh`, `timeToFullMin`, `timeToEmptyMin`, `inW`, `outW`, `acInW`, `acOutW`, `solarW`, `carW`, `typec1W`, `typec2W`, `usb1W`, `usb2W`, `wirelessW`, `xt150W1`, `xt150W2`, `acVol`, `acAmp`, `acFreq`, `minCellV`, `maxCellV`, `maxVolDiffV`, `minCellT`, `maxCellT`, `bmsT`, `mosT`, `mpptT`, `packCount`, `packs` (`{soc, watts, sn, state}`), `maxChgSoc`, `minDsgSoc`, `acOn`, `xboost`, `standbyMin`, `chgWh`, `dsgWh`, `state` (`charging`/`discharging`/`idle`), `lastSeen`, `error`.
+**The normalized key contract** (documented at `engine/ecomodel.h:15-47`, produced by `EcoModel::normalize`, `engine/ecomodel.cpp:46`) is the only interface between engine and UI. Every value arrives already scaled to human units; `-1` means "device did not report this". Keys: `online`, `sn`, `deviceName`, `productType`, `model`, `family` (human family name, empty when unknown), `ports` (QStringList of `solar acIn car usbc acOut usbA xt150 wireless`), `soc`, `socExact`, `soh`, `cycles`, `energyWh`, `capacityWh`, `timeToFullMin`, `timeToEmptyMin`, `inW`, `outW`, `acInW`, `acOutW`, `solarW`, `carW`, `typec1W`, `typec2W`, `typec3W`, `usb1W`, `usb2W`, `usb3W`, `wirelessW`, `xt150W1`, `xt150W2`, `acVol`, `acAmp`, `acFreq`, `minCellV`, `maxCellV`, `maxVolDiffV`, `minCellT`, `maxCellT`, `bmsT`, `mosT`, `mpptT`, `packCount`, `packs` (`{soc, watts, sn, state}`), `maxChgSoc`, `minDsgSoc`, `acOn`, `xboost`, `standbyMin`, `chgWh`, `dsgWh`, `state` (`charging`/`discharging`/`idle`), `lastSeen`, `error`.
 
-Adding a metric = extend `EcoModel::normalize` (raw dotted-key aliases, e.g. `bms_bmsStatus.*` for DELTA 2, `bmsMaster.*`/`ems.*` for DELTA Pro, flat camelCase `cms*`/`powGet*` for DELTA Pro 3), add a formatter in `format.js`, add the row in `FullRepresentation.qml`, and assert the scaling in `tests/model_test.cpp`.
+Adding a metric = extend `EcoModel::normalize` (raw dotted-key aliases, e.g. `bms_bmsStatus.*` for DELTA 2, `bmsMaster.*`/`ems.*` for DELTA Pro, flat camelCase `cms*`/`powGet*` for DELTA Pro 3), add a formatter in `format.js`, add the row in `FullRepresentation.qml`, and assert the scaling in `tests/model_test.cpp`. If the raw key carries a unit that differs between families, add the factor to the `EcoFamily` table and a fixture to `tests/model_test.cpp`.
 
 **Signing** (`engine/ecosign.cpp`): canonical string = request's own params sorted lexicographically, then `accessKey=…&nonce=…&timestamp=…`; `sign = lowercase-hex HMAC-SHA256(secretKey, canonical)`. Headers `accessKey`, `nonce` (6 digits), `timestamp` (UTC ms), `sign`. Query params must precede the auth fields; a bodyless GET must carry **no** `Content-Type` header. The verified vectors are recorded in `engine/ecosign.h:16-31` and asserted by `tests/signing_test.cpp:19` — the signing rules are proven, not guessed; do not change canonical-string order without updating both.
 
-**Polling cadence**: `Eco::Engine` sets `setMinimumPollingInterval(15000)` (`engine/ecoflowengine.cpp:302`); the consumer's `DataSource.interval` emits `updateRequested()` → `Source::poll()`. `updateSourceEvent` returns `false`; `publish()` calls `forceImmediateUpdate()` so a completed reply never waits for the next interval. Config `pollSeconds` clamps to 15–300 to match the engine floor.
+**Polling cadence**: `Eco::Engine` sets `setMinimumPollingInterval(15000)` (`engine/ecoflowengine.cpp:340`); the consumer's `DataSource.interval` emits `updateRequested()` → `Source::poll()`. `updateSourceEvent` returns `false`; `publish()` calls `forceImmediateUpdate()` so a completed reply never waits for the next interval. Config `pollSeconds` clamps to 15–300 to match the engine floor. A live device source fires exactly one extra signed `GET /device/list` per poll until the product name for its serial is cached (`fetchProductName`, `engine/ecoflowengine.cpp:264`); the lookup is silent — it never publishes data, `error` or `online: false` — and never repeats once resolved. `normalize`'s trailing `productName` argument drives `EcoFamily::detect`, which falls back to the raw key shape while the name is unresolved.
 
 ## Key Directories
 
 | Path | Contents |
 | --- | --- |
-| `engine/` | C++ data-engine plugin: `ecoflowengine.{h,cpp}` (DataEngine + Source), `ecoclient.{h,cpp}` (HTTP/URL/reply parsing), `ecosign.{h,cpp}` (signing), `ecomodel.{h,cpp}` (normalization), `plasma-dataengine-ecoflow.json` (KPlugin metadata for `K_PLUGIN_CLASS_WITH_JSON`) |
+| `engine/` | C++ data-engine plugin: `ecoflowengine.{h,cpp}` (DataEngine + Source), `ecoclient.{h,cpp}` (HTTP/URL/reply parsing), `ecosign.{h,cpp}` (signing), `ecomodel.{h,cpp}` (normalization), `ecofamily.{h,cpp}` (family table, detection, unit factors, port tokens), `plasma-dataengine-ecoflow.json` (KPlugin metadata for `K_PLUGIN_CLASS_WITH_JSON`) |
 | `plasmoid/contents/ui/` | QML: `main.qml` (PlasmoidItem root), `FullRepresentation.qml`, `CompactRepresentation.qml`, `Gauge.qml`, `PowerFlow.qml`, `HistoryChart.qml`, `Panel.qml`, `Metric.qml`, `format.js`, `notify.js` (event decisions), `Notifications.qml` (KNotification sender), `config/Config*.qml` |
 | `plasmoid/contents/config/` | `main.xml` (kcfg entries), `config.qml` (ConfigModel categories) |
-| `tests/` | 4 Qt Test binaries, compiled against engine sources directly + `notify_test.js` (node --test) |
+| `tests/` | 5 Qt Test binaries, compiled against engine sources directly + `notify_test.js` (node --test) |
 | `tools/` | `ecoflowprobe.cpp` — CLI live check of the same code path the engine ships |
 | `build/` | existing Unix Makefiles build dir (Debug, prefix `/usr`); not tracked |
 
@@ -78,12 +79,13 @@ plasmoidviewer -a io.github.olexanderboychuk.ecoflowdashboard        # needs con
 ecoflowprobe --list                        # device enumeration (keys from args or env)
 ecoflowprobe --sn <your-serial>            # normalized telemetry, one device
 ecoflowprobe --json                        # normalized map as compact JSON
-ECOFLOW_ACCESS_KEY=… ECOFLOW_SECRET_KEY=… ECOFLOW_SN=… ecoflowprobe
+ecoflowprobe --product "RIVER 2 Pro" --sn <your-serial>  # force the family used for unit scaling
+ECOFLOW_ACCESS_KEY=… ECOFLOW_SECRET_KEY=… ECOFLOW_SN=… ECOFLOW_PRODUCT=… ecoflowprobe
 kpackagetool6 -t Plasma/Applet -i plasmoid # plasmoid-only reinstall
 plasmashell --replace                      # restart the shell after a plasmoid reinstall
 ```
 
-Before `cmake --install`, run the probe as `./build/tools/ecoflowprobe`. Flags: `--access-key`, `--secret-key`, `--host`, `--sn`, `--list`, `--json`. Exit codes: 2 when keys or `--sn` are missing, 1 on network or API (`code != "0"`) failure, 0 on success. Keys are never printed.
+Before `cmake --install`, run the probe as `./build/tools/ecoflowprobe`. Flags: `--access-key`, `--secret-key`, `--host`, `--sn`, `--product`, `--list`, `--json`; `--product` (also read from `ECOFLOW_PRODUCT`) forces the family used for unit scaling. Exit codes: 2 when keys or `--sn` are missing, 1 on network or API (`code != "0"`) failure, 0 on success. Keys are never printed.
 
 ## Code Conventions & Common Patterns
 
@@ -98,7 +100,7 @@ Before `cmake --install`, run the probe as `./build/tools/ecoflowprobe`. Flags: 
 - **Missing data**: `-1` (or `false`) from `EcoModel::pick` with a fallback; never a fabricated `0`. Every `format.js` formatter maps negative/undefined to `—`.
 - **State**: `Source` owns a `QNetworkAccessManager` (child of the container) and, in mock mode, a `QTimer`; `Engine` holds no state beyond sources. Mock data is generated by `mockRaw(step)` and pushed through the *same* `normalize` path as live data.
 - **Secrets**: never printed. `ecoflowprobe` never echoes keys; `ConfigGeneral.qml` masks the serial to `sn.slice(-4)` and uses `TextInput.Password` for the secret key. Keys are `.trim()`-ed on edit.
-- **QML data input convention**: every visual child takes `required property var values` and reads normalized keys only — no `Plasmoid`/`Plasma5Support` import in `Gauge`, `PowerFlow`, `HistoryChart`, `Panel`, `Metric`. Config files read no `values`.
+- **QML data input convention**: every visual child takes `required property var values` and reads normalized keys only — no `Plasmoid`/`Plasma5Support` import in `Gauge`, `PowerFlow`, `HistoryChart`, `Panel`, `Metric`. Config files read no `values`. `FullRepresentation.qml` filters its port rows through `values["ports"]` (`hasPort()`, line 66; the filters at lines 79 and 92) and shows every row when the key is absent — old-engine degradation; a `0 W` port stays visible.
 - **Layout/spacing**: always `Kirigami.Units.smallSpacing`/`largeSpacing`/`gridUnit`, never hardcoded px (except chart geometry and font floors). Colors come from `Kirigami.Theme` roles (`textColor`, `disabledTextColor`, `positiveTextColor`, `highlightColor`, `highlightedTextColor`) with `Qt.hsla(…, alpha)` variants; only `CompactRepresentation` uses literal hex for SOC thresholds.
 - **Canvas pattern**: `getContext("2d")`, `ctx.reset()`, `clearRect`, repaint via `requestPaint()` wired to `onWidthChanged`/`onHeightChanged`/`Component.onCompleted` and `Connections` on the driving properties; animated values use `Behavior on <prop> { NumberAnimation … }`.
 - **i18n**: `i18n()` in `main.qml` and `config/*` (Plasmoid/KCM-provided), `qsTr()` in representation/visual QML.
@@ -114,7 +116,7 @@ Before `cmake --install`, run the probe as `./build/tools/ecoflowprobe`. Flags: 
 - `plasmoid/contents/config/main.xml` — every persisted setting; new settings need an `<entry>` here **and** a `cfg_` binding in config QML.
 - `plasmoid/metadata.json` — `KPackageStructure`, `KPlugin.Id` (must equal `PLASMOID_ID` in root `CMakeLists.txt`), `X-Plasma-API-Minimum-Version: 6.0`, `X-Plasma-MainScript: ui/main.qml`.
 - `CMakeLists.txt` (root) — `PLASMOID_ID`, subdirectory order, plasmoid install rule; `tests/CMakeLists.txt` — `qt6_add_executable` per test + `add_test` names.
-- `tests/model_test.cpp` — scaling fixtures (DELTA 2 Max, DELTA Pro, DELTA Pro 3, missing keys) that any `normalize` change must keep passing.
+- `tests/model_test.cpp` — scaling fixtures across the families (legacy DELTA 2 Max / DELTA Pro, flat snake and camel DELTA 3 shapes, `hs_yj751_*` DELTA Pro Ultra and Ultra X, inverter-only RIVER Mini, missing keys) that any `normalize` change must keep passing.
 
 ## Runtime/Tooling Preferences
 
@@ -127,14 +129,15 @@ Before `cmake --install`, run the probe as `./build/tools/ecoflowprobe`. Flags: 
 
 ## Testing & QA
 
-Four registered ctest targets, each compiling engine sources directly (a new test needs the `qt6_add_executable` lines of `tests/CMakeLists.txt`, listing the engine `.cpp` files it exercises, plus `target_include_directories … PRIVATE ../engine`):
+Five registered ctest targets, each compiling engine sources directly (a new test needs the `qt6_add_executable` lines of `tests/CMakeLists.txt`, listing the engine `.cpp` files it exercises, plus `target_include_directories … PRIVATE ../engine`):
 
 | Test | Engine sources compiled in | Covers |
 | --- | --- | --- |
 | `signing_test` | `ecosign.cpp` | canonical-string ordering, official developer-portal vector, RFC 4231 HMAC vector, 6-digit nonce, UTC-ms timestamp |
-| `model_test` | `ecomodel.cpp` | unit scaling (`mAh×mV/1000` → Wh, ×0.1 car watts, mV → V), family aliases, extra packs, device naming, `-1` for absent keys, mock contract |
+| `model_test` | `ecomodel.cpp`, `ecofamily.cpp` | unit scaling (`mAh×mV/1000` → Wh, ×0.1 car watts, mV → V), per-family factor fixtures, family aliases, extra packs, device naming, `-1` for absent keys, mock contract |
 | `client_test` | `ecosign.cpp`, `ecoclient.cpp` | URL shape, signed headers (6-digit nonce, 13-digit timestamp, 64-char sign), no `Content-Type` on quota GET, `apiError` for `code != "0"` |
 | `source_test` | all engine sources | live `Eco::Source` + `connectVisualization` delivers a mock sample within 1.5 s despite a 60 s polling interval |
+| `family_test` | `ecofamily.cpp` | 19 product names, key-shape fallback, per-family factors, port tokens |
 
 ```bash
 ctest --test-dir build --output-on-failure
@@ -144,5 +147,5 @@ node --test tests/notify_test.js
 - Framework: Qt Test. `QTEST_MAIN` (needs a QCoreApplication event loop) for signing/model/client; `QTEST_GUILESS_MAIN` for `source_test`. Assertions are `QCOMPARE`/`QVERIFY`/`QTRY_VERIFY_WITH_TIMEOUT`.
 - All tests run **offline**: fixtures are inline `QVariantMap`/`QJsonObject` literals; there are no test data files, no network mocks, and no secrets in the repo beyond the public developer-portal test vector in `tests/signing_test.cpp`.
 - New behaviors that touch the signing canonical string, unit scaling, or the normalized key set require a matching test addition in the same file. Network-dependent behavior is verified manually with `ecoflowprobe`, not in ctest.
-- UI changes are verified with `plasmoidviewer -a io.github.olexanderboychuk.ecoflowdashboard mock`; the `mock` argument feeds `root.externalMock` (`plasmoid/contents/ui/main.qml:22-25`), driving every section with synthetic telemetry, no keys, no network. Not verified headless here — needs a Plasma session.
+- UI changes are verified with `plasmoidviewer -a io.github.olexanderboychuk.ecoflowdashboard mock`; the `mock` argument feeds `root.externalMock` (`plasmoid/contents/ui/main.qml:22-27`), driving every section with synthetic telemetry, no keys, no network. QML `console.log` output and QML type errors go to journald on Qt 6.11 — read them with `journalctl --user --since "1 minute ago" --no-pager`. The preview uses the **installed** engine plugin, so run it against the freshly built engine without root: `QT_QPA_PLATFORM=offscreen QT_PLUGIN_PATH=<dir containing plasma_engine_ecoflow.so> XDG_DATA_HOME=<dir containing a plasmoid copy> timeout 25 plasmoidviewer -a io.github.olexanderboychuk.ecoflowdashboard mock`. A live desktop preview shows `family`/`ports` only after `cmake --install build` re-runs as root. The mock render on this host reports `family "DELTA 2 Max"` with `ports ["solar","acIn","car","usbc","acOut","usbA","xt150","wireless"]` and `xt150W1`/`wirelessW` at `0` — all eight port rows visible.
 - Notification decisions are tested offline with `node --test tests/notify_test.js` (12 cases covering priming, transitions, full at charge limit, low re-arm, offline/error ignoring, and threshold changes).
