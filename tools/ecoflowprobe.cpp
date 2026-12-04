@@ -137,6 +137,8 @@ int main(int argc, char *argv[])
     printRow("family", d[QStringLiteral("family")].toString().isEmpty()
         ? QStringLiteral("(key shape)")
         : d[QStringLiteral("family")].toString());
+    printRow("source", d[QStringLiteral("familySource")].toString());
+    printRow("ports", d[QStringLiteral("ports")].toStringList().join(QLatin1Char(' ')));
     printRow("state", d[QStringLiteral("state")].toString());
     printRow("soc", QString::number(d[QStringLiteral("soc")].toInt()) + "%");
     printRow("exact soc", QString::number(d[QStringLiteral("socExact")].toDouble(), 'f', 1) + "%");

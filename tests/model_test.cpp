@@ -497,6 +497,7 @@ private Q_SLOTS:
         QCOMPARE(d[QStringLiteral("carW")].toInt(), 30);
         QCOMPARE(d[QStringLiteral("packCount")].toInt(), 2);
         const QVariantList packs = d[QStringLiteral("packs")].toList();
+        QCOMPARE(packs.size(), 2); // guard before indexing: a useful failure, not an abort
         QCOMPARE(packs[0].toMap()[QStringLiteral("soc")].toInt(), 61);
         QCOMPARE(packs[0].toMap()[QStringLiteral("watts")].toInt(), 100);
         QCOMPARE(packs[1].toMap()[QStringLiteral("watts")].toInt(), -50);
@@ -552,7 +553,6 @@ private Q_SLOTS:
                               QStringLiteral("acOut")}));
     }
 
-    // The family and its port tokens travel with every sample.
     // A key the device never reported stays -1, including the lifetime totals.
     void unreportedCapacityIsNegative()
     {
@@ -610,6 +610,7 @@ private Q_SLOTS:
         QCOMPARE(none[QStringLiteral("solarW")].toInt(), -1);
     }
 
+    // The family and its port tokens travel with every sample.
     void familyAndPortsArePublished()
     {
         const QVariantMap d = EcoModel::normalize(delta2Max(), QStringLiteral("SN"), QString(),
@@ -623,6 +624,80 @@ private Q_SLOTS:
                                                   0, 0, true, QStringLiteral("RIVER 2"));
         QCOMPARE(r[QStringLiteral("family")].toString(), QStringLiteral("RIVER 2"));
         QVERIFY(!r[QStringLiteral("ports")].toStringList().contains(QStringLiteral("xt150")));
+        QCOMPARE(d[QStringLiteral("familySource")].toString(), QStringLiteral("name"));
+
+        // With no product name the family is a shape guess, which the detail
+        // view must treat as non-destructive (see Step 9).
+        const QVariantMap guess = EcoModel::normalize(delta2Max(), QStringLiteral("SN"),
+                                                      QString(), 0, 0, true);
+        QCOMPARE(guess[QStringLiteral("family")].toString(), QStringLiteral("DELTA 2 Max"));
+        QCOMPARE(guess[QStringLiteral("familySource")].toString(), QStringLiteral("shape"));
+    }
+
+    // A wrong battery-voltage factor is a 1000× energy error, and requirement 8
+    // says a family without evidence degrades to `—`, never to a wrong number.
+    // No station stores 100 kWh, so an implausible product is unmeasured.
+    void implausibleDerivedEnergyIsUnmeasured()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("51230")); // millivolts
+        raw.insert(QStringLiteral("bms_bmsStatus.remainCap"), QStringLiteral("500000"));
+        raw.insert(QStringLiteral("bms_bmsStatus.fullCap"), QStringLiteral("1000000"));
+        raw.insert(QStringLiteral("pd.typecChaWatts"), QStringLiteral("1")); // RIVER 2 shape marker
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("RIVER 2"));
+        QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("RIVER 2"));
+        QCOMPARE(d[QStringLiteral("energyWh")].toInt(), -1);
+        QCOMPARE(d[QStringLiteral("capacityWh")].toInt(), -1);
+
+        // Presence decides, not the value: a reported empty battery is 0 Wh.
+        raw.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("51.2"));
+        raw.insert(QStringLiteral("bms_bmsStatus.remainCap"), QStringLiteral("0"));
+        const QVariantMap z = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("RIVER 2"));
+        QCOMPARE(z[QStringLiteral("energyWh")].toInt(), 0);
+        QCOMPARE(z[QStringLiteral("capacityWh")].toInt(), 51200);
+    }
+
+    // A split-phase station reports its LV and HV outputs separately. Showing
+    // only the first key would report roughly half the real AC output.
+    void splitPhaseAcOutputsSum()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("cmsBattSoc"), QStringLiteral("70"));
+        raw.insert(QStringLiteral("powGetAcLvOut"), QStringLiteral("200"));
+        raw.insert(QStringLiteral("powGetAcHvOut"), QStringLiteral("150"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro 3"));
+        QCOMPARE(d[QStringLiteral("acOutW")].toInt(), 350);
+
+        // A reported device total wins over the branch keys.
+        raw.insert(QStringLiteral("powGetAc"), QStringLiteral("300"));
+        const QVariantMap t = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro 3"));
+        QCOMPARE(t[QStringLiteral("acOutW")].toInt(), 300);
+    }
+
+    // Legacy `mppt.outWatts` is deciwatts; the DELTA Pro Ultra's
+    // `hs_yj751_pd_appshow_addr.outAdsPwr` is watts. One factor for both keys
+    // makes the car row 10x wrong on legacy devices.
+    void legacyOutWattsUsesTheDcOutFactor()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("bmsMaster.soc"), QStringLiteral("50"));
+        raw.insert(QStringLiteral("mppt.outWatts"), QStringLiteral("120"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro"));
+        QCOMPARE(d[QStringLiteral("carW")].toInt(), 12);
+
+        QVariantMap ultra;
+        ultra.insert(QStringLiteral("hs_yj751_pd_appshow_addr.outAdsPwr"), QStringLiteral("30"));
+        const QVariantMap u = EcoModel::normalize(ultra, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(u[QStringLiteral("carW")].toInt(), 30);
     }
 
     // Absent keys report -1, never a made-up 0.
@@ -680,7 +755,8 @@ private Q_SLOTS:
         const QStringList expected = {QStringLiteral("online"), QStringLiteral("soc"), QStringLiteral("inW"),
                                      QStringLiteral("outW"), QStringLiteral("solarW"), QStringLiteral("soh"),
                                      QStringLiteral("packs"), QStringLiteral("state"), QStringLiteral("lastSeen"),
-                                     QStringLiteral("family"), QStringLiteral("ports"), QStringLiteral("error")};
+                                     QStringLiteral("family"), QStringLiteral("familySource"),
+                                     QStringLiteral("ports"), QStringLiteral("error")};
         for (const QString &key : expected) {
             QVERIFY(d.contains(key));
         }

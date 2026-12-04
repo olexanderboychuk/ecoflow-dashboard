@@ -122,6 +122,9 @@ Id fromShape(const QVariantMap &raw)
 
     // Legacy bms_bmsStatus.*: DELTA 2 family, RIVER 2 family and DELTA 3 1500.
     if (has(raw, "bms_bmsStatus.soc") || has(raw, "bms_bmsStatus.vol")) {
+        if (has(raw, "bms_slave.soc") || has(raw, "bms_slave_bmsSlaveStatus_1.soc")) {
+            return Id::Delta3_1500;
+        }
         if (has(raw, "pd.typecChaWatts") || has(raw, "mppt.chgType")) {
             return Id::River2;
         }
@@ -198,14 +201,18 @@ QString name(Id id)
     return QString::fromLatin1(profile(id).name);
 }
 
-QString key(Id id)
-{
-    return QString::fromLatin1(profile(id).key);
-}
-
 QStringList ports(Id id)
 {
     return QString::fromLatin1(profile(id).ports).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+}
+
+QString provenance(const QString &productName, const QVariantMap &raw)
+{
+    const Id byName = fromName(productName);
+    if (byName != Id::Unknown) {
+        return QStringLiteral("name");
+    }
+    return fromShape(raw) == Id::Unknown ? QStringLiteral("unknown") : QStringLiteral("shape");
 }
 
 } // namespace EcoFamily

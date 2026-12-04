@@ -69,8 +69,12 @@ private Q_SLOTS:
         const QList<QPair<QVariantMap, EcoFamily::Id>> cases = {
             {withKeys({"bms_bmsStatus.soc", "mppt.pv2InWatts"}), EcoFamily::Id::Delta2Max},
             {withKeys({"bms_bmsStatus.soc", "pd.typecChaWatts"}), EcoFamily::Id::River2},
+            {withKeys({"bms_bmsStatus.soc", "bms_slave.soc"}), EcoFamily::Id::Delta3_1500},
+            {withKeys({"bms_bmsStatus.soc", "bms_slave_bmsSlaveStatus_1.soc"}), EcoFamily::Id::Delta3_1500},
             {withKeys({"bmsMaster.soc", "mppt.inWatts", "bmsSlave2.soc"}), EcoFamily::Id::DeltaPro},
+            {withKeys({"bmsMaster.soc", "mppt.inWatts"}), EcoFamily::Id::DeltaMax},
             {withKeys({"bmsMaster.soc", "bmsSlave1.soc"}), EcoFamily::Id::RiverMax},
+            {withKeys({"bmsMaster.soc"}), EcoFamily::Id::DeltaMini},
             {withKeys({"bms_batt_soc", "pow_get_ac_in"}), EcoFamily::Id::Delta3},
             {withKeys({"bms_batt_soc", "plug_in_info_ac_in_vol"}), EcoFamily::Id::River3},
             {withKeys({"cmsBattSoc", "powGetAcIn"}), EcoFamily::Id::DeltaPro3},
@@ -83,6 +87,19 @@ private Q_SLOTS:
         for (const auto &item : cases) {
             QCOMPARE(int(EcoFamily::detect(QString(), item.first)), int(item.second));
         }
+    }
+
+    // The UI hides port rows only on a name-based identification, so the
+    // provenance must say which of the three cases the device is in.
+    void provenanceReportsTheIdentificationSource()
+    {
+        const QVariantMap shape = withKeys({"bms_bmsStatus.soc"});
+        QCOMPARE(EcoFamily::provenance(QStringLiteral("DELTA 2 Max"), shape),
+                 QStringLiteral("name"));
+        QCOMPARE(EcoFamily::provenance(QString(), shape), QStringLiteral("shape"));
+        QCOMPARE(EcoFamily::provenance(QStringLiteral("PowerStream 3"), shape),
+                 QStringLiteral("shape"));
+        QCOMPARE(EcoFamily::provenance(QString(), QVariantMap()), QStringLiteral("unknown"));
     }
 
     void profileFactors()

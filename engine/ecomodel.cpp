@@ -61,6 +61,7 @@ QVariantMap normalize(const QVariantMap &raw,
     d[QStringLiteral("productType")] = productType;
     d[QStringLiteral("model")] = model;
     d[QStringLiteral("family")] = EcoFamily::name(family);
+    d[QStringLiteral("familySource")] = EcoFamily::provenance(productName, raw);
     d[QStringLiteral("ports")] = EcoFamily::ports(family);
     d[QStringLiteral("lastSeen")] = QDateTime::currentMSecsSinceEpoch();
 
@@ -102,16 +103,18 @@ QVariantMap normalize(const QVariantMap &raw,
     const double fullMah = pick(raw, {
         "bms_bmsStatus.fullCap", "bmsMaster.fullCap",
         "bms_full_cap", "bmsFullCapMah", "bmsDesignCap"}, 1.0, -1);
-    if (volV > 0 && remainMah > 0) {
-        d[QStringLiteral("energyWh")] = qRound(remainMah * volV / 1000.0);
-    } else {
-        d[QStringLiteral("energyWh")] = -1;
-    }
-    if (volV > 0 && fullMah > 0) {
-        d[QStringLiteral("capacityWh")] = qRound(fullMah * volV / 1000.0);
-    } else {
-        d[QStringLiteral("capacityWh")] = -1;
-    }
+    // Derived energy is mAh × V ÷ 1000, so a wrong battery-voltage factor is a
+    // 1000× error, and requirement 8 says an unverified family must degrade to
+    // `—` rather than to a wrong number. No single station stores 100 kWh, so a
+    // product outside [0, 100 kWh] is a unit mismatch and is reported as
+    // unmeasured. Presence decides, not the value: a reported 0 stays 0.
+    constexpr double kMaxEnergyWh = 100000.0;
+    const double energyWhRaw = (volV > 0 && remainMah >= 0) ? remainMah * volV / 1000.0 : -1;
+    const double capacityWhRaw = (volV > 0 && fullMah >= 0) ? fullMah * volV / 1000.0 : -1;
+    d[QStringLiteral("energyWh")] =
+        (energyWhRaw >= 0 && energyWhRaw <= kMaxEnergyWh) ? qRound(energyWhRaw) : -1;
+    d[QStringLiteral("capacityWh")] =
+        (capacityWhRaw >= 0 && capacityWhRaw <= kMaxEnergyWh) ? qRound(capacityWhRaw) : -1;
 
     // Time, minutes as reported by the EMS.
     d[QStringLiteral("timeToFullMin")] = int(qRound(pick(raw, {
@@ -133,12 +136,29 @@ QVariantMap normalize(const QVariantMap &raw,
         "pd.invInWatts", "inv.inputWatts", "powGetAcIn", "pow_get_ac_in",
         "hs_yj751_pd_appshow_addr.inAcC20Pwr"}, 1.0, -1));
 
-    // AC output: the flat families report one key; the DELTA Pro Ultra splits
-    // its AC output across six branch ports, so sum those when present.
+    // AC output: the flat families report a total; the DELTA Pro Ultra splits
+    // its AC output across six branch ports, and a split-phase DELTA Pro 3 /
+    // DELTA 3 Max Plus reports its LV and HV outputs separately. Branch keys
+    // are summed, never first-matched: picking one of two halves would show
+    // roughly half the real 240 V output.
     double acOutW = pick(raw, {
         "pd.invOutWatts", "inv.outputWatts",
-        "powGetAc", "powGetAcLvOut", "powGetAcHvOut",
-        "pow_get_ac", "pow_get_ac_out", "pow_get_ac_lv_out", "pow_get_ac_hv_out"}, 1.0, -1);
+        "powGetAc", "pow_get_ac", "pow_get_ac_out"}, 1.0, -1);
+    if (acOutW < 0) {
+        double splitSum = 0;
+        bool anySplit = false;
+        for (const char *key : {"powGetAcLvOut", "powGetAcHvOut",
+                                "pow_get_ac_lv_out", "pow_get_ac_hv_out"}) {
+            const double v = firstValue(raw, {key});
+            if (!std::isnan(v)) {
+                splitSum += v;
+                anySplit = true;
+            }
+        }
+        if (anySplit) {
+            acOutW = splitSum;
+        }
+    }
     if (acOutW < 0) {
         double branchSum = 0;
         bool anyBranch = false;
@@ -199,7 +219,12 @@ QVariantMap normalize(const QVariantMap &raw,
         carW = pick(raw, {"powGet12v", "powGet24v", "pow_get_12v"}, 1.0, -1);
     }
     if (carW < 0) {
-        carW = pick(raw, {"mppt.outWatts", "hs_yj751_pd_appshow_addr.outAdsPwr"}, 1.0, -1);
+        // `hs_yj751_pd_appshow_addr.outAdsPwr` is watts (DELTA Pro Ultra);
+        // legacy `mppt.outWatts` is deciwatts, so the two need separate factors.
+        carW = pick(raw, {"hs_yj751_pd_appshow_addr.outAdsPwr"}, 1.0, -1);
+    }
+    if (carW < 0) {
+        carW = pick(raw, {"mppt.outWatts"}, profile.dcOutFactor, -1);
     }
     d[QStringLiteral("carW")] = qRound(carW);
 
@@ -217,7 +242,8 @@ QVariantMap normalize(const QVariantMap &raw,
     d[QStringLiteral("usb2W")] = qRound(pick(raw, {
         "pd.usb2Watts", "pd.qcUsb2Watts", "powGetQcusb2", "pow_get_qcusb2",
         "hs_yj751_pd_appshow_addr.outUsb2Pwr"}, 1.0, -1));
-    d[QStringLiteral("usb3W")] = qRound(pick(raw, {"pd.usb3Watts"}, 1.0, -1));
+    d[QStringLiteral("usb3W")] = qRound(pick(raw, {
+        "pd.usb3Watts", "powGetQcusb3", "pow_get_qcusb3"}, 1.0, -1));
     d[QStringLiteral("wirelessW")] = qRound(pick(raw, {
         "pd.wirelessWatts", "pd.wireWatts"}, 1.0, -1));
     d[QStringLiteral("xt150W1")] = qRound(pick(raw, {"pd.XT150Watts1"}, 1.0, -1));

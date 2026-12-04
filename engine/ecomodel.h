@@ -17,6 +17,8 @@ namespace EcoModel {
  *
  * identity   online (bool), sn, deviceName, productType (int), model (int),
  *            family (human name, empty when unknown),
+ *            familySource ("name" | "shape" | "unknown": how `family` was
+ *            identified; port rows are hidden only on "name"),
  *            ports (QStringList of solar/acIn/car/usbc/acOut/usbA/xt150/wireless)
  * battery    soc (int %), socExact (double), soh (int %), cycles (int),
  *            energyWh (Wh remaining), capacityWh (Wh full)

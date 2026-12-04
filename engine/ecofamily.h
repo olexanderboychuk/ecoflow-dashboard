@@ -71,10 +71,15 @@ Profile profile(Id id);
 /** Human name, e.g. "DELTA 2 Max"; empty for Id::Unknown. */
 QString name(Id id);
 
-/** Stable lowercase id, e.g. "delta2max"; "unknown" for Id::Unknown. */
-QString key(Id id);
-
 /** Port tokens this family reports, for the detail view. */
 QStringList ports(Id id);
+
+/**
+ * How `detect` would identify this device: "name" when the product name
+ * identified it, "shape" when only the raw key layout suggested a family,
+ * "unknown" when neither did. The detail view hides port rows only on a
+ * "name" identification, so a guess never removes a row a real device has.
+ */
+QString provenance(const QString &productName, const QVariantMap &raw);
 
 } // namespace EcoFamily
