@@ -10,13 +10,17 @@ cloud relay, no third-party account. Your access key and secret key stay in
 Plasma's own configuration on your machine.
 
 Works with the DELTA and RIVER battery power stations. Unit scaling and key
-layout are verified for DELTA 2, DELTA 2 Max, DELTA 3 Max Plus, DELTA Max,
-DELTA Pro, DELTA Pro 3, DELTA Pro Ultra and RIVER 2 Pro. DELTA 3, DELTA 3 Plus,
-DELTA 3 1500, DELTA Mini, DELTA Pro Ultra X, RIVER 2, RIVER 2 Max, RIVER 3,
-RIVER 3 Plus, RIVER Max, RIVER Pro and RIVER Mini are supported on a best-effort
-basis from their documented telemetry layouts and are marked unverified until a
-live capture confirms them. Other EcoFlow products (PowerStream, Glacier, Wave, Smart Home
-Panel, Ocean, alternators, meters and plugs) are out of scope.
+layout are derived from the published public-API schemas of the
+`tolwi/hassio-ecoflow-cloud` integration for DELTA 2, DELTA 2 Max, DELTA 3 Max
+Plus, DELTA Max, DELTA Pro, DELTA Pro 3, DELTA Pro Ultra and RIVER 2 Pro —
+third-party schema evidence, not a live capture from this project. DELTA 3,
+DELTA 3 Plus, DELTA 3 1500, DELTA Mini, DELTA Pro Ultra X, RIVER 2, RIVER 2 Max,
+RIVER 3, RIVER 3 Plus, RIVER Max, RIVER Pro and RIVER Mini are supported on a
+best-effort basis from their documented telemetry layouts. No family has a live
+`ecoflowprobe` capture published here yet; run `ecoflowprobe --sn <serial>
+--json` for your device and report it to confirm a family. Other EcoFlow
+products (PowerStream, Glacier, Wave, Smart Home Panel, Ocean, alternators,
+meters and plugs) are out of scope.
 
 **In one line:** add the widget to the panel, paste your access key, secret key
 and serial, and the ring in the panel shows SOC; clicking it opens the panel in
@@ -120,7 +124,7 @@ are never echoed.
 ecoflowprobe --list                                   # devices bound to the key
 ecoflowprobe --sn <your-serial>                       # normalized telemetry
 ecoflowprobe --json                                   # the same as compact JSON
-ecoflowprobe --product "RIVER 2 Pro" --sn <your-serial>  # force the family used for unit scaling when the automatic device-list lookup is unavailable
+ecoflowprobe --product "RIVER 2 Pro" --sn <your-serial>  # name the family used for unit scaling; the probe reads quota/all only, so this supplies the identity the engine takes from /device/list
 ECOFLOW_ACCESS_KEY=… ECOFLOW_SECRET_KEY=… ECOFLOW_SN=… ecoflowprobe
 ```
 
@@ -184,10 +188,10 @@ Five offline test binaries, compiled against the engine sources directly:
 | Test | Covers |
 | --- | --- |
 | `signing_test` | canonical-string ordering, the official developer-portal vector, an RFC 4231 HMAC vector, 6-digit nonce, UTC-ms timestamp |
-| `model_test` | unit scaling (`mAh × mV / 1000` → Wh, ×0.1 car watts, mV → V), family key aliases, extra packs, `-1` for absent keys, mock contract |
+| `model_test` | unit scaling (`mAh × mV / 1000` → Wh, ×0.1 car watts, mV → V), family key aliases, extra packs, `-1` for absent keys, mock contract, plausibility guard on derived energy, summed split-phase AC output, `familySource` provenance |
 | `client_test` | URL shape, signed headers, no `Content-Type` on the quota GET, API error strings |
 | `source_test` | a live `Eco::Source` delivers a mock sample within 1.5 s despite a 60 s polling interval |
-| `family_test` | 20 product names for 19 profiles (Ultra X folds into Ultra), with two spelling variants, key-shape fallback, per-family unit factors, port tokens |
+| `family_test` | 19 family profiles from 20 product names plus 2 spelling variants, key-shape fallback (including the DELTA 3 1500 slave marker and the DELTA Max/Mini split), per-family unit factors, port tokens, identification provenance |
 
 Tests run offline with inline fixtures — no network, no secrets.
 
