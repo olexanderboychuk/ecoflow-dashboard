@@ -17,7 +17,17 @@ Flickable {
     required property var values
     property bool configured: true
     property bool inPopup: false
+    property var devices: []
+    property bool devicesLoading: false
+    property string devicesError: ""
+    property bool keysConfigured: false
+    property string currentSerial: ""
+    property string currentName: ""
+    property bool mockMode: false
     signal configureRequested()
+    signal deviceSelected(string sn)
+    signal deviceListRequested()
+    signal refreshDevicesRequested()
 
     // Section switches, so the widget renders without a plasmoid
     // configuration (preview, tests) and is tunable in Configuration.
@@ -179,7 +189,7 @@ Flickable {
         }
 
         Label {
-            visible: full.configured && values["error"] && values["error"].length > 0
+            visible: full.configured && (values["error"] ?? "").length > 0
             text: values["error"] ?? ""
             color: Kirigami.Theme.negativeTextColor
             font.pixelSize: Kirigami.Theme.smallFont.pixelSize

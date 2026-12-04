@@ -38,6 +38,65 @@ PlasmoidItem {
             && Plasmoid.configuration.secretKey.length > 0
             && Plasmoid.configuration.serial.length > 0)
 
+    readonly property bool keysConfigured: Plasmoid.configuration.accessKey.length > 0
+        && Plasmoid.configuration.secretKey.length > 0
+
+    readonly property string listSource: root.keysConfigured && !root.mockMode
+        ? "list|" + Plasmoid.configuration.accessKey + "|" + Plasmoid.configuration.secretKey
+            + "|" + Plasmoid.configuration.host
+        : ""
+
+    // Connected the first time the switcher opens, then kept at its own
+    // cadence so reopening is instant.
+    property bool deviceListWanted: false
+
+    Plasma5Support.DataSource {
+        id: deviceFeed
+        engine: "ecoflow"
+        connectedSources: root.deviceListWanted && root.listSource.length > 0
+            ? [root.listSource] : []
+        interval: 60000
+    }
+
+    readonly property var deviceList: root.listSource.length > 0
+        ? (deviceFeed.data[root.listSource] ?? ({})) : ({})
+    readonly property var devices: root.deviceList["devices"] ?? []
+    readonly property bool devicesLoading: {
+        if (!root.deviceListWanted || root.listSource.length === 0) {
+            return false;
+        }
+        const e = root.deviceList["error"];
+        return !e || e === "connecting";
+    }
+    readonly property string devicesError: {
+        const e = root.deviceList["error"] ?? "";
+        return e === "connecting" ? "" : e;
+    }
+
+    readonly property string currentDeviceName: {
+        const reported = root.d["deviceName"] ?? "";
+        if (reported.length > 0) {
+            return reported;
+        }
+        const row = root.devices.find(device => device.sn === Plasmoid.configuration.serial);
+        return row ? (row.name || row.product || "") : "";
+    }
+
+    function selectDevice(sn) {
+        if (!sn || root.mockMode) {
+            return;
+        }
+        Plasmoid.configuration.serial = sn;
+    }
+
+    function refreshDevices() {
+        if (root.listSource.length === 0) {
+            return;
+        }
+        deviceFeed.disconnectSource(root.listSource);
+        deviceFeed.connectSource(root.listSource);
+    }
+
     // The normalized key set for this source (see EcoModel::normalize).
     readonly property var d: feed.data[root.sourceString] ?? ({})
 
@@ -108,6 +167,16 @@ PlasmoidItem {
         values: root.d
         configured: root.configured
         inPopup: root.inPanel
+        devices: root.devices
+        devicesLoading: root.devicesLoading
+        devicesError: root.devicesError
+        keysConfigured: root.keysConfigured
+        currentSerial: Plasmoid.configuration.serial
+        currentName: root.currentDeviceName
+        mockMode: root.mockMode
+        onDeviceSelected: sn => root.selectDevice(sn)
+        onDeviceListRequested: root.deviceListWanted = true
+        onRefreshDevicesRequested: root.refreshDevices()
         onConfigureRequested: Plasmoid.internalAction("configure").trigger()
         Layout.preferredWidth: 340
         Layout.preferredHeight: 620
