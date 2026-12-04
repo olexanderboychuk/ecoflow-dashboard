@@ -105,10 +105,11 @@ QVariantMap normalize(const QVariantMap &raw,
         "bms_full_cap", "bmsFullCapMah", "bmsDesignCap"}, 1.0, -1);
     // Derived energy is mAh × V ÷ 1000, so a wrong battery-voltage factor is a
     // 1000× error, and requirement 8 says an unverified family must degrade to
-    // `—` rather than to a wrong number. No single station stores 100 kWh, so a
-    // product outside [0, 100 kWh] is a unit mismatch and is reported as
+    // `—` rather than to a wrong number. A fully expanded DELTA Pro Ultra system
+    // is documented at 102.4 kWh, which is the largest legitimate reading, so a
+    // product outside [0, 120 kWh] is a unit mismatch and is reported as
     // unmeasured. Presence decides, not the value: a reported 0 stays 0.
-    constexpr double kMaxEnergyWh = 100000.0;
+    constexpr double kMaxEnergyWh = 120000.0;
     const double energyWhRaw = (volV > 0 && remainMah >= 0) ? remainMah * volV / 1000.0 : -1;
     const double capacityWhRaw = (volV > 0 && fullMah >= 0) ? fullMah * volV / 1000.0 : -1;
     d[QStringLiteral("energyWh")] =

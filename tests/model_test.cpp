@@ -636,7 +636,8 @@ private Q_SLOTS:
 
     // A wrong battery-voltage factor is a 1000× energy error, and requirement 8
     // says a family without evidence degrades to `—`, never to a wrong number.
-    // No station stores 100 kWh, so an implausible product is unmeasured.
+    // 120 kWh is above the largest documented system (an expanded DELTA Pro
+    // Ultra at 102.4 kWh), so the guard cannot eat a legitimate reading.
     void implausibleDerivedEnergyIsUnmeasured()
     {
         QVariantMap raw;
@@ -658,6 +659,24 @@ private Q_SLOTS:
                                                   0, 0, true, QStringLiteral("RIVER 2"));
         QCOMPARE(z[QStringLiteral("energyWh")].toInt(), 0);
         QCOMPARE(z[QStringLiteral("capacityWh")].toInt(), 51200);
+
+        // The largest documented system must survive the guard: an expanded
+        // DELTA Pro Ultra at 102.4 kWh.
+        QVariantMap ultra;
+        ultra.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("102.4"));
+        ultra.insert(QStringLiteral("bms_bmsStatus.fullCap"), QStringLiteral("1000000"));
+        ultra.insert(QStringLiteral("bms_bmsStatus.remainCap"), QStringLiteral("500000"));
+        const QVariantMap u = EcoModel::normalize(ultra, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(u[QStringLiteral("capacityWh")].toInt(), 102400);
+        QCOMPARE(u[QStringLiteral("energyWh")].toInt(), 51200);
+
+        // The same system with a millivolt voltage scaled as volts is a 1000×
+        // product and reads unmeasured.
+        ultra.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("102400"));
+        const QVariantMap bad = EcoModel::normalize(ultra, QStringLiteral("SN"), QString(),
+                                                    0, 0, true, QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(bad[QStringLiteral("capacityWh")].toInt(), -1);
     }
 
     // A split-phase station reports its LV and HV outputs separately. Showing

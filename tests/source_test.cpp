@@ -41,6 +41,7 @@ private Q_SLOTS:
             QStringLiteral("MOCK00000000"), QStringLiteral("EcoFlow DELTA 2 Max"), 81, 1, true,
             QStringLiteral("DELTA 2 Max"));
         QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("DELTA 2 Max"));
+        QCOMPARE(d[QStringLiteral("familySource")].toString(), QStringLiteral("name"));
         QVERIFY(d[QStringLiteral("ports")].toStringList().contains(QStringLiteral("xt150")));
         QCOMPARE(d["soc"].toInt(), 100);
         QCOMPARE(d["state"].toString(), QStringLiteral("charging"));
