@@ -2075,7 +2075,7 @@ ecoflowprobe --product "RIVER 2 Pro" --sn <your-serial>  # name the family used 
 **Dependencies:** Steps 1–9.
 **Do:** keep the verified/unverified split identical to the Support Matrix in this plan.
 **Do NOT:** claim support for non-station products.
-**Verification:** `grep -n "family_test" AGENTS.md` and `grep -n "unverified" README.md` both match.
+**Verification:** `grep -n "family_test" AGENTS.md`, `grep -n "familySource" AGENTS.md` and `grep -n "best-effort" README.md` all match, and `grep -n "verified for" README.md` matches nothing (the overclaim is gone). The earlier check for the literal word `unverified` was dropped: item 1's mandated text labels the best-effort families by what they are — "best-effort basis from their documented telemetry layouts" — and states that no family has a published live capture.
 
 ### Step 11 — Full verification
 
