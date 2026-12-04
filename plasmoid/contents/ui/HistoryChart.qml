@@ -23,6 +23,7 @@ Item {
     // Ring buffer of the last polls (60 at 30 s is half an hour).
     property var samples: []
     property real stamped: 0
+    property string sampleSn: ""
 
     property color inColor: Kirigami.Theme.positiveTextColor
     property color outColor: Kirigami.Theme.neutralTextColor
@@ -39,6 +40,13 @@ Item {
     property real niceMax: 300
 
     function capture() {
+        const sn = String(values["sn"] ?? "");
+        if (sn !== sampleSn) {
+            sampleSn = sn;
+            samples = [];
+            stamped = 0;
+            canvas.requestPaint();
+        }
         const lastSeen = values["lastSeen"];
         if (!lastSeen || lastSeen === stamped) {
             return;

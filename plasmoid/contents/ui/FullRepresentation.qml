@@ -159,19 +159,20 @@ Flickable {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
 
-            Rectangle {
-                Layout.preferredWidth: 9
-                Layout.preferredHeight: 9
-                radius: 4.5
-                color: values["online"] ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
-                Layout.alignment: Qt.AlignVCenter
-            }
-            Label {
-                text: values["deviceName"] ? values["deviceName"] : qsTr("EcoFlow Dashboard")
-                color: Kirigami.Theme.textColor
-                font.weight: Font.DemiBold
-                elide: Qt.ElideRight
+            DeviceSwitcher {
+                id: switcher
                 Layout.fillWidth: true
+                devices: full.devices
+                currentSerial: full.currentSerial
+                currentName: full.currentName
+                currentOnline: values["online"] ?? false
+                loading: full.devicesLoading
+                error: full.devicesError
+                keysConfigured: full.keysConfigured
+                enabled: full.keysConfigured && !full.mockMode
+                onOpened: full.deviceListRequested()
+                onSelected: sn => full.deviceSelected(sn)
+                onRefreshRequested: full.refreshDevicesRequested()
             }
             Label {
                 text: F.fmtAgo(values["lastSeen"])
@@ -448,13 +449,22 @@ Flickable {
                 Layout.alignment: Qt.AlignHCenter
             }
             Label {
-                text: qsTr("Enter your EcoFlow developer keys and choose a device in Configuration.")
+                text: full.keysConfigured
+                    ? qsTr("Choose a device to start monitoring.")
+                    : qsTr("Enter your EcoFlow developer keys in Settings.")
                 color: Kirigami.Theme.textColor
                 wrapMode: Text.Wrap
                 horizontalAlignment: Qt.AlignHCenter
                 Layout.fillWidth: true
             }
             Button {
+                visible: full.keysConfigured
+                text: qsTr("Select device")
+                Layout.alignment: Qt.AlignHCenter
+                onClicked: switcher.open()
+            }
+            Button {
+                visible: !full.keysConfigured
                 text: qsTr("Configure EcoFlow")
                 Layout.alignment: Qt.AlignHCenter
                 onClicked: full.configureRequested()

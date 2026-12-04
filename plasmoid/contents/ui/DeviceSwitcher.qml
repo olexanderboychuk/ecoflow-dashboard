@@ -24,7 +24,6 @@ Item {
     property bool currentOnline: false
     property bool loading: false
     property string error: ""
-    property bool enabled: true
     property bool keysConfigured: false
 
     signal opened()
@@ -288,12 +287,14 @@ Item {
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { }
 
-                onVisibleChanged: {
-                    if (visible) {
-                        currentIndex = 0;
-                        forceActiveFocus();
+                // Deferred: focusing during the visible binding's own
+                // evaluation re-enters the rows binding.
+                onVisibleChanged: Qt.callLater(function() {
+                    if (list.visible && sheet.visible) {
+                        list.currentIndex = 0;
+                        list.forceActiveFocus();
                     }
-                }
+                })
 
                 delegate: ItemDelegate {
                     id: row
