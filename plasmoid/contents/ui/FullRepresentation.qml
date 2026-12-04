@@ -55,16 +55,24 @@ Flickable {
     property bool tempsVisible: showTemps && configured && (inPopup || height >= 620)
     property bool limitsVisible: showLimits && configured && (inPopup || height >= 620)
     property bool acBoostVisible: showAcBoost && configured && (inPopup || height >= 620)
-    property bool packsVisible: showPacks && configured && (inPopup || height >= 620) && (values["packCount"] || 0) > 1
+    property bool packsVisible: showPacks && configured && (inPopup || height >= 620)
+        && (values["packs"] ?? []).length >= 1
+    readonly property bool ultraFamily: values["family"] === "DELTA Pro Ultra"
 
     readonly property color line: Qt.hsla(Kirigami.Theme.textColor.hslHue,
         Kirigami.Theme.textColor.hslSaturation,
         Kirigami.Theme.textColor.hslLightness, 0.22)
 
-    // A family that does not report a port hides its row. An older engine
-    // publishes no `ports` key, so every row is shown.
+    // A family that does not report a port hides its row — but only when the
+    // family came from the device list. A shape guess must not remove a row a
+    // real device has (a DELTA Pro with no expansion packs guesses as DELTA
+    // Mini, which lists no XT150). An older engine publishes no `ports` key,
+    // so every row is shown.
     function hasPort(name) {
         const ports = full.values["ports"];
+        if (full.values["familySource"] !== "name") {
+            return true;
+        }
         return !ports || ports.indexOf(name) >= 0;
     }
 
@@ -115,9 +123,9 @@ Flickable {
         const d = full.values;
         return [
             { label: qsTr("Cells"), value: F.fmtTemp(d["minCellT"]) + " – " + F.fmtTemp(d["maxCellT"]) },
-            { label: qsTr("BMS"), value: F.fmtTemp(d["bmsT"]) },
+            { label: full.ultraFamily ? qsTr("PCS DC") : qsTr("BMS"), value: F.fmtTemp(d["bmsT"]) },
             { label: qsTr("MOS"), value: F.fmtTemp(d["mosT"]) },
-            { label: qsTr("MPPT"), value: F.fmtTemp(d["mpptT"]) }
+            { label: full.ultraFamily ? qsTr("PCS AC") : qsTr("MPPT"), value: F.fmtTemp(d["mpptT"]) }
         ];
     }
 

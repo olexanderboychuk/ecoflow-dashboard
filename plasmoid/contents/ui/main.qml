@@ -83,13 +83,18 @@ PlasmoidItem {
     Layout.minimumHeight: inPanel ? 0 : 620
     Layout.preferredHeight: inPanel ? -1 : 620
 
+    readonly property string familyNote: root.d["family"] && root.d["familySource"] === "name"
+        ? i18n(" · %1", root.d["family"])
+        : ""
+
     toolTipMainText: root.configured
         ? (root.d["deviceName"] ? root.d["deviceName"] : i18n("EcoFlow Dashboard"))
         : i18n("EcoFlow Dashboard")
     toolTipSubText: root.configured
         ? (root.d["error"] && root.d["error"].length
             ? root.d["error"]
-            : i18n("%1 · in %2 · out %3", F.fmtSoc(root.d["soc"]), F.fmtW(root.d["inW"]), F.fmtW(root.d["outW"])))
+            : i18n("%1 · in %2 · out %3", F.fmtSoc(root.d["soc"]), F.fmtW(root.d["inW"]),
+                F.fmtW(root.d["outW"])) + root.familyNote)
         : i18n("Right-click to configure")
 
     compactRepresentation: CompactRepresentation {
