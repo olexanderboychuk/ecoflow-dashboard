@@ -107,6 +107,7 @@ New normalized keys (all published by `normalize`):
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `family` | `QString` | Human family name, e.g. `"DELTA 2 Max"`; empty when unknown. |
+| `familySource` | `QString` | `"name"`, `"shape"` or `"unknown"`: how `family` was identified. Port rows are hidden only on `"name"`. |
 | `ports` | `QStringList` | Port tokens the family reports. |
 | `usb3W` | `int` | Third USB-A channel; `-1` when absent. |
 | `typec3W` | `int` | Third USB-C channel; `-1` when absent. |
@@ -155,9 +156,14 @@ Plasma DataSource.interval
 | The serial is absent from `/device/list` | `m_identityResolved` stays false; the lookup retries on the next poll. | `fetchProductName` loop | Same as above. |
 | `productName` is empty but keys are unambiguous | Key-shape detection picks the factor group. | `EcoFamily::detect` | Correct scaling. |
 | `productName` says RIVER 2 but keys look like DELTA 2 | The name wins, because it is authoritative. | `detect` checks the name first. | Correct RIVER scaling (`pd.carWatts` ×1, `bms_bmsStatus.vol` ×1). |
-| A family reports no solar / no car / no XT150 | `solarW`/`carW`/`xt150W*` are `-1`; the corresponding row is hidden. | `profile.ports` + `hasPort` | No empty rows. |
+| A family reports no solar / no car / no XT150 | `solarW`/`carW`/`xt150W*` are `-1`; the corresponding row is hidden **only when the family came from the product name**. | `profile.ports` + `familySource` + `hasPort` | No empty rows on an identified device; no missing rows on a guess. |
+| A shape guess names the wrong family (DELTA Pro with no expansion packs reads as DELTA Mini) | `familySource` is `shape`, so `hasPort` shows every row. | `hasPort` provenance gate | A real XT150 row is never removed by a guess. |
 | A port is present but idle (0 W) | The token is in `ports`, so the row stays visible and reads `0 W`. | `hasPort` | Correct "idle" vs "absent" distinction. |
 | A pack block is absent | `packCount` is 0 and the Extra packs section stays hidden. | `packs.isEmpty()` + `packCount` fallback | No empty section. |
+| One expansion pack is reported | `packs` has one entry, so the section shows. | `packs.length >= 1` gate | A single pack is visible. |
+| A derived capacity is implausible (a 1000× voltage-factor error) | `energyWh`/`capacityWh` publish `-1` outside `(0, 100 kWh]`. | plausibility guard in `normalize` | `— remaining`, never "51.2 kWh". |
+| A split-phase station reports LV **and** HV outputs | The branch keys are summed; a reported total wins. | branch-sum in `normalize` | AC out is the real total, not one half. |
+| Legacy `mppt.outWatts` is the only car reading | It uses `profile.dcOutFactor` (0.1); `hs_yj751_pd_appshow_addr.outAdsPwr` stays watts. | separate `pick` steps | Car row is not 10× wrong. |
 | Two pack shapes are present | `bms_kitInfo.watts` wins; slave/bpInfo scanning is skipped. | `packs.isEmpty()` guard | No double counting. |
 | `bms_kitInfo.watts` arrives as a JSON array or a QVariantList | Both are accepted, as today. | Existing branch preserved | Same as today. |
 | Battery voltage is volts, not millivolts | The profile's `batteryVolFactor` is used for `bms_bmsStatus.vol`. | `profile.batteryVolFactor` | `energyWh`/`capacityWh` are not 1000× wrong. |
@@ -188,9 +194,10 @@ New `tests/family_test.cpp` (Qt Test, `QTEST_MAIN`):
 
 - `detectsEveryProductName` — 22 name→family cases: all 20 product names (including `"DELTA Pro Ultra X"`, which maps to the Ultra profile) plus the spelling variants `"Delta Pro 3"` and `"EcoFlow DELTA 2 Max"`, asserting the exact `Id`.
 - `nameMatchBeatsKeyShape` — a DELTA 2 key map with `productName = "RIVER 2 Pro"` returns `River2Pro`.
-- `keyShapeGroups` — one minimal map per factor group, asserting the expected representative `Id` and factors.
+- `keyShapeGroups` — one minimal map per factor group, asserting the expected representative `Id` and factors, including the DELTA 3 1500 slave marker and the DELTA Max/Mini split, so the two ambiguities in `fromShape` are *chosen* behavior.
 - `profileFactors` — assert `solarFactor`, `carFactor`, `dcOutFactor`, `batteryVolFactor` for one representative of each group.
 - `portsPerFamily` — `DELTA 2 Max` contains `xt150` and `wireless`; `RIVER 2` does not; `RIVER Mini` contains only `acIn`/`acOut`.
+- `provenanceReportsTheIdentificationSource` — `"name"` from a product name, `"shape"` from a key map alone or an unrecognised name, `"unknown"` from neither.
 - `unknownProfilePreservesLegacyFactors` — `profile(Id::Unknown)` has solar 1.0, car 0.1, dcOut 0.1, batteryVol 0.001.
 
 `tests/model_test.cpp` additions (one per factor group):
@@ -208,7 +215,10 @@ New `tests/family_test.cpp` (Qt Test, `QTEST_MAIN`):
 - `deltaPro3AcLvOutputDrivesState` — `{powGetAcIn: 0, powGetAcLvOut: 100}` → `state == "discharging"`.
 - `deltaProUltraTotalsDriveState` — `hs_yj751_pd_appshow_addr.wattsInSum: 0` + `.wattsOutSum: 100` → `inW 0`, `outW 100`, `state == "discharging"`.
 - `reportedZeroDcInputIsZeroSolar` — `inv.dcInVol: 0` + `inv.dcInAmp: 0` → `solarW == 0`; neither key → `-1`.
-- `familyAndPortsArePublished` — `family == "DELTA 2 Max"`, `ports` contains `solar`, does not contain `wireless` for a RIVER.
+- `familyAndPortsArePublished` — `family == "DELTA 2 Max"`, `ports` contains `solar`, does not contain `wireless` for a RIVER, `familySource == "name"` with a product name and `"shape"` without one.
+- `implausibleDerivedEnergyIsUnmeasured` — a RIVER 2 shape whose millivolt voltage is scaled as volts publishes `-1` for `energyWh`/`capacityWh`; a reported `remainCap: 0` publishes `0`.
+- `splitPhaseAcOutputsSum` — `powGetAcLvOut` + `powGetAcHvOut` → `acOutW == 350`; a reported `powGetAc` wins.
+- `legacyOutWattsUsesTheDcOutFactor` — `mppt.outWatts: 120` → `carW == 12` on DELTA Pro; `hs_yj751_pd_appshow_addr.outAdsPwr: 30` → `carW == 30` on DELTA Pro Ultra.
 - Existing tests (`delta2MaxScaling`, `deltaProAliases`, `deltaPro3Aliases`, `missingKeysAreNegative`, state tests) must pass unchanged.
 
 `tests/source_test.cpp` additions:
@@ -233,6 +243,9 @@ New `tests/family_test.cpp` (Qt Test, `QTEST_MAIN`):
 - `ecoflowprobe --sn <sn> --product "RIVER 2 Pro" --json` reports `family: "RIVER 2 Pro"` and `solarW` scaled by 1.0.
 - `ecoflowprobe --sn <sn> --json` without `--product` still prints a family derived from key shape.
 - No poll after identity resolution issues a `/device/list` request (verified by reading the code path; the probe remains one request).
+- No derived `energyWh`/`capacityWh` outside `(0, 100 kWh]` is ever published, so a unit-factor mistake reads `—` and never a wrong number.
+- Port rows are hidden only when `familySource == "name"`; a shape guess (and an engine that publishes no `ports`) shows every row.
+- `README.md` states the evidence basis for each family and does not call any family "verified" by live capture.
 
 ---
 
@@ -320,11 +333,16 @@ Profile profile(Id id);
 /** Human name, e.g. "DELTA 2 Max"; empty for Id::Unknown. */
 QString name(Id id);
 
-/** Stable lowercase id, e.g. "delta2max"; "unknown" for Id::Unknown. */
-QString key(Id id);
-
 /** Port tokens this family reports, for the detail view. */
 QStringList ports(Id id);
+
+/**
+ * How `detect` would identify this device: "name" when the product name
+ * identified it, "shape" when only the raw key layout suggested a family,
+ * "unknown" when neither did. The detail view hides port rows only on a
+ * "name" identification, so a guess never removes a row a real device has.
+ */
+QString provenance(const QString &productName, const QVariantMap &raw);
 
 } // namespace EcoFamily
 ```
@@ -471,6 +489,9 @@ Id fromShape(const QVariantMap &raw)
 
     // Legacy bms_bmsStatus.*: DELTA 2 family, RIVER 2 family and DELTA 3 1500.
     if (has(raw, "bms_bmsStatus.soc") || has(raw, "bms_bmsStatus.vol")) {
+        if (has(raw, "bms_slave.soc") || has(raw, "bms_slave_bmsSlaveStatus_1.soc")) {
+            return Id::Delta3_1500;
+        }
         if (has(raw, "pd.typecChaWatts") || has(raw, "mppt.chgType")) {
             return Id::River2;
         }
@@ -547,14 +568,18 @@ QString name(Id id)
     return QString::fromLatin1(profile(id).name);
 }
 
-QString key(Id id)
-{
-    return QString::fromLatin1(profile(id).key);
-}
-
 QStringList ports(Id id)
 {
     return QString::fromLatin1(profile(id).ports).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+}
+
+QString provenance(const QString &productName, const QVariantMap &raw)
+{
+    const Id byName = fromName(productName);
+    if (byName != Id::Unknown) {
+        return QStringLiteral("name");
+    }
+    return fromShape(raw) == Id::Unknown ? QStringLiteral("unknown") : QStringLiteral("shape");
 }
 
 } // namespace EcoFamily
@@ -643,6 +668,8 @@ QVariantMap normalize(const QVariantMap &raw,
 ```
  * identity   online (bool), sn, deviceName, productType (int), model (int),
  *            family (human name, empty when unknown),
+ *            familySource ("name" | "shape" | "unknown": how `family` was
+ *            identified; port rows are hidden only on "name"),
  *            ports (QStringList of solar/acIn/car/usbc/acOut/usbA/xt150/wireless)
 ```
 
@@ -707,6 +734,7 @@ QVariantMap normalize(const QVariantMap &raw,
     d[QStringLiteral("productType")] = productType;
     d[QStringLiteral("model")] = model;
     d[QStringLiteral("family")] = EcoFamily::name(family);
+    d[QStringLiteral("familySource")] = EcoFamily::provenance(productName, raw);
     d[QStringLiteral("ports")] = EcoFamily::ports(family);
     d[QStringLiteral("lastSeen")] = QDateTime::currentMSecsSinceEpoch();
 
@@ -748,16 +776,18 @@ QVariantMap normalize(const QVariantMap &raw,
     const double fullMah = pick(raw, {
         "bms_bmsStatus.fullCap", "bmsMaster.fullCap",
         "bms_full_cap", "bmsFullCapMah", "bmsDesignCap"}, 1.0, -1);
-    if (volV > 0 && remainMah > 0) {
-        d[QStringLiteral("energyWh")] = qRound(remainMah * volV / 1000.0);
-    } else {
-        d[QStringLiteral("energyWh")] = -1;
-    }
-    if (volV > 0 && fullMah > 0) {
-        d[QStringLiteral("capacityWh")] = qRound(fullMah * volV / 1000.0);
-    } else {
-        d[QStringLiteral("capacityWh")] = -1;
-    }
+    // Derived energy is mAh × V ÷ 1000, so a wrong battery-voltage factor is a
+    // 1000× error, and requirement 8 says an unverified family must degrade to
+    // `—` rather than to a wrong number. No single station stores 100 kWh, so a
+    // product outside [0, 100 kWh] is a unit mismatch and is reported as
+    // unmeasured. Presence decides, not the value: a reported 0 stays 0.
+    constexpr double kMaxEnergyWh = 100000.0;
+    const double energyWhRaw = (volV > 0 && remainMah >= 0) ? remainMah * volV / 1000.0 : -1;
+    const double capacityWhRaw = (volV > 0 && fullMah >= 0) ? fullMah * volV / 1000.0 : -1;
+    d[QStringLiteral("energyWh")] =
+        (energyWhRaw >= 0 && energyWhRaw <= kMaxEnergyWh) ? qRound(energyWhRaw) : -1;
+    d[QStringLiteral("capacityWh")] =
+        (capacityWhRaw >= 0 && capacityWhRaw <= kMaxEnergyWh) ? qRound(capacityWhRaw) : -1;
 
     // Time, minutes as reported by the EMS.
     d[QStringLiteral("timeToFullMin")] = int(qRound(pick(raw, {
@@ -779,12 +809,29 @@ QVariantMap normalize(const QVariantMap &raw,
         "pd.invInWatts", "inv.inputWatts", "powGetAcIn", "pow_get_ac_in",
         "hs_yj751_pd_appshow_addr.inAcC20Pwr"}, 1.0, -1));
 
-    // AC output: the flat families report one key; the DELTA Pro Ultra splits
-    // its AC output across six branch ports, so sum those when present.
+    // AC output: the flat families report a total; the DELTA Pro Ultra splits
+    // its AC output across six branch ports, and a split-phase DELTA Pro 3 /
+    // DELTA 3 Max Plus reports its LV and HV outputs separately. Branch keys
+    // are summed, never first-matched: picking one of two halves would show
+    // roughly half the real 240 V output.
     double acOutW = pick(raw, {
         "pd.invOutWatts", "inv.outputWatts",
-        "powGetAc", "powGetAcLvOut", "powGetAcHvOut",
-        "pow_get_ac", "pow_get_ac_out", "pow_get_ac_lv_out", "pow_get_ac_hv_out"}, 1.0, -1);
+        "powGetAc", "pow_get_ac", "pow_get_ac_out"}, 1.0, -1);
+    if (acOutW < 0) {
+        double splitSum = 0;
+        bool anySplit = false;
+        for (const char *key : {"powGetAcLvOut", "powGetAcHvOut",
+                                "pow_get_ac_lv_out", "pow_get_ac_hv_out"}) {
+            const double v = firstValue(raw, {key});
+            if (!std::isnan(v)) {
+                splitSum += v;
+                anySplit = true;
+            }
+        }
+        if (anySplit) {
+            acOutW = splitSum;
+        }
+    }
     if (acOutW < 0) {
         double branchSum = 0;
         bool anyBranch = false;
@@ -845,7 +892,12 @@ QVariantMap normalize(const QVariantMap &raw,
         carW = pick(raw, {"powGet12v", "powGet24v", "pow_get_12v"}, 1.0, -1);
     }
     if (carW < 0) {
-        carW = pick(raw, {"mppt.outWatts", "hs_yj751_pd_appshow_addr.outAdsPwr"}, 1.0, -1);
+        // `hs_yj751_pd_appshow_addr.outAdsPwr` is watts (DELTA Pro Ultra);
+        // legacy `mppt.outWatts` is deciwatts, so the two need separate factors.
+        carW = pick(raw, {"hs_yj751_pd_appshow_addr.outAdsPwr"}, 1.0, -1);
+    }
+    if (carW < 0) {
+        carW = pick(raw, {"mppt.outWatts"}, profile.dcOutFactor, -1);
     }
     d[QStringLiteral("carW")] = qRound(carW);
 
@@ -863,7 +915,8 @@ QVariantMap normalize(const QVariantMap &raw,
     d[QStringLiteral("usb2W")] = qRound(pick(raw, {
         "pd.usb2Watts", "pd.qcUsb2Watts", "powGetQcusb2", "pow_get_qcusb2",
         "hs_yj751_pd_appshow_addr.outUsb2Pwr"}, 1.0, -1));
-    d[QStringLiteral("usb3W")] = qRound(pick(raw, {"pd.usb3Watts"}, 1.0, -1));
+    d[QStringLiteral("usb3W")] = qRound(pick(raw, {
+        "pd.usb3Watts", "powGetQcusb3", "pow_get_qcusb3"}, 1.0, -1));
     d[QStringLiteral("wirelessW")] = qRound(pick(raw, {
         "pd.wirelessWatts", "pd.wireWatts"}, 1.0, -1));
     d[QStringLiteral("xt150W1")] = qRound(pick(raw, {"pd.XT150Watts1"}, 1.0, -1));
@@ -1259,13 +1312,17 @@ and change the normalization call to:
     const QVariantMap d = EcoModel::normalize(raw, sn, QString(), 0, 0, true, product);
 ```
 
-8. In the probe's text output, add a family row after `serial`:
+8. In the probe's text output, add family, provenance and port rows after `serial`:
 
 ```cpp
     printRow("family", d[QStringLiteral("family")].toString().isEmpty()
         ? QStringLiteral("(key shape)")
         : d[QStringLiteral("family")].toString());
+    printRow("source", d[QStringLiteral("familySource")].toString());
+    printRow("ports", d[QStringLiteral("ports")].toStringList().join(QLatin1Char(' ')));
 ```
+
+`source` is how a support report tells a name-based family from a shape guess, and `ports` lets the manual port check run without `--json`.
 
 **Inputs / Outputs:** identity is fetched from `/device/list`; the probe accepts an override.
 **State:** `m_productName` and `m_identityResolved` are cached for the source lifetime.
@@ -1356,8 +1413,12 @@ private Q_SLOTS:
         const QList<QPair<QVariantMap, EcoFamily::Id>> cases = {
             {withKeys({"bms_bmsStatus.soc", "mppt.pv2InWatts"}), EcoFamily::Id::Delta2Max},
             {withKeys({"bms_bmsStatus.soc", "pd.typecChaWatts"}), EcoFamily::Id::River2},
+            {withKeys({"bms_bmsStatus.soc", "bms_slave.soc"}), EcoFamily::Id::Delta3_1500},
+            {withKeys({"bms_bmsStatus.soc", "bms_slave_bmsSlaveStatus_1.soc"}), EcoFamily::Id::Delta3_1500},
             {withKeys({"bmsMaster.soc", "mppt.inWatts", "bmsSlave2.soc"}), EcoFamily::Id::DeltaPro},
+            {withKeys({"bmsMaster.soc", "mppt.inWatts"}), EcoFamily::Id::DeltaMax},
             {withKeys({"bmsMaster.soc", "bmsSlave1.soc"}), EcoFamily::Id::RiverMax},
+            {withKeys({"bmsMaster.soc"}), EcoFamily::Id::DeltaMini},
             {withKeys({"bms_batt_soc", "pow_get_ac_in"}), EcoFamily::Id::Delta3},
             {withKeys({"bms_batt_soc", "plug_in_info_ac_in_vol"}), EcoFamily::Id::River3},
             {withKeys({"cmsBattSoc", "powGetAcIn"}), EcoFamily::Id::DeltaPro3},
@@ -1370,6 +1431,19 @@ private Q_SLOTS:
         for (const auto &item : cases) {
             QCOMPARE(int(EcoFamily::detect(QString(), item.first)), int(item.second));
         }
+    }
+
+    // The UI hides port rows only on a name-based identification, so the
+    // provenance must say which of the three cases the device is in.
+    void provenanceReportsTheIdentificationSource()
+    {
+        const QVariantMap shape = withKeys({"bms_bmsStatus.soc"});
+        QCOMPARE(EcoFamily::provenance(QStringLiteral("DELTA 2 Max"), shape),
+                 QStringLiteral("name"));
+        QCOMPARE(EcoFamily::provenance(QString(), shape), QStringLiteral("shape"));
+        QCOMPARE(EcoFamily::provenance(QStringLiteral("PowerStream 3"), shape),
+                 QStringLiteral("shape"));
+        QCOMPARE(EcoFamily::provenance(QString(), QVariantMap()), QStringLiteral("unknown"));
     }
 
     void profileFactors()
@@ -1613,6 +1687,7 @@ add_test(NAME family_test COMMAND family_test)
         QCOMPARE(d[QStringLiteral("carW")].toInt(), 30);
         QCOMPARE(d[QStringLiteral("packCount")].toInt(), 2);
         const QVariantList packs = d[QStringLiteral("packs")].toList();
+        QCOMPARE(packs.size(), 2); // guard before indexing: a useful failure, not an abort
         QCOMPARE(packs[0].toMap()[QStringLiteral("soc")].toInt(), 61);
         QCOMPARE(packs[0].toMap()[QStringLiteral("watts")].toInt(), 100);
         QCOMPARE(packs[1].toMap()[QStringLiteral("watts")].toInt(), -50);
@@ -1739,6 +1814,80 @@ add_test(NAME family_test COMMAND family_test)
                                                   0, 0, true, QStringLiteral("RIVER 2"));
         QCOMPARE(r[QStringLiteral("family")].toString(), QStringLiteral("RIVER 2"));
         QVERIFY(!r[QStringLiteral("ports")].toStringList().contains(QStringLiteral("xt150")));
+        QCOMPARE(d[QStringLiteral("familySource")].toString(), QStringLiteral("name"));
+
+        // With no product name the family is a shape guess, which the detail
+        // view must treat as non-destructive (see Step 9).
+        const QVariantMap guess = EcoModel::normalize(delta2Max(), QStringLiteral("SN"),
+                                                      QString(), 0, 0, true);
+        QCOMPARE(guess[QStringLiteral("family")].toString(), QStringLiteral("DELTA 2 Max"));
+        QCOMPARE(guess[QStringLiteral("familySource")].toString(), QStringLiteral("shape"));
+    }
+
+    // A wrong battery-voltage factor is a 1000× energy error, and requirement 8
+    // says a family without evidence degrades to `—`, never to a wrong number.
+    // No station stores 100 kWh, so an implausible product is unmeasured.
+    void implausibleDerivedEnergyIsUnmeasured()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("51230")); // millivolts
+        raw.insert(QStringLiteral("bms_bmsStatus.remainCap"), QStringLiteral("500000"));
+        raw.insert(QStringLiteral("bms_bmsStatus.fullCap"), QStringLiteral("1000000"));
+        raw.insert(QStringLiteral("pd.typecChaWatts"), QStringLiteral("1")); // RIVER 2 shape marker
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("RIVER 2"));
+        QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("RIVER 2"));
+        QCOMPARE(d[QStringLiteral("energyWh")].toInt(), -1);
+        QCOMPARE(d[QStringLiteral("capacityWh")].toInt(), -1);
+
+        // Presence decides, not the value: a reported empty battery is 0 Wh.
+        raw.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("51.2"));
+        raw.insert(QStringLiteral("bms_bmsStatus.remainCap"), QStringLiteral("0"));
+        const QVariantMap z = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("RIVER 2"));
+        QCOMPARE(z[QStringLiteral("energyWh")].toInt(), 0);
+        QCOMPARE(z[QStringLiteral("capacityWh")].toInt(), 51200);
+    }
+
+    // A split-phase station reports its LV and HV outputs separately. Showing
+    // only the first key would report roughly half the real AC output.
+    void splitPhaseAcOutputsSum()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("cmsBattSoc"), QStringLiteral("70"));
+        raw.insert(QStringLiteral("powGetAcLvOut"), QStringLiteral("200"));
+        raw.insert(QStringLiteral("powGetAcHvOut"), QStringLiteral("150"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro 3"));
+        QCOMPARE(d[QStringLiteral("acOutW")].toInt(), 350);
+
+        // A reported device total wins over the branch keys.
+        raw.insert(QStringLiteral("powGetAc"), QStringLiteral("300"));
+        const QVariantMap t = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro 3"));
+        QCOMPARE(t[QStringLiteral("acOutW")].toInt(), 300);
+    }
+
+    // Legacy `mppt.outWatts` is deciwatts; the DELTA Pro Ultra's
+    // `hs_yj751_pd_appshow_addr.outAdsPwr` is watts. One factor for both keys
+    // makes the car row 10x wrong on legacy devices.
+    void legacyOutWattsUsesTheDcOutFactor()
+    {
+        QVariantMap raw;
+        raw.insert(QStringLiteral("bmsMaster.soc"), QStringLiteral("50"));
+        raw.insert(QStringLiteral("mppt.outWatts"), QStringLiteral("120"));
+
+        const QVariantMap d = EcoModel::normalize(raw, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro"));
+        QCOMPARE(d[QStringLiteral("carW")].toInt(), 12);
+
+        QVariantMap ultra;
+        ultra.insert(QStringLiteral("hs_yj751_pd_appshow_addr.outAdsPwr"), QStringLiteral("30"));
+        const QVariantMap u = EcoModel::normalize(ultra, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(u[QStringLiteral("carW")].toInt(), 30);
     }
 ```
 
@@ -1748,7 +1897,8 @@ add_test(NAME family_test COMMAND family_test)
         const QStringList expected = {QStringLiteral("online"), QStringLiteral("soc"), QStringLiteral("inW"),
                                      QStringLiteral("outW"), QStringLiteral("solarW"), QStringLiteral("soh"),
                                      QStringLiteral("packs"), QStringLiteral("state"), QStringLiteral("lastSeen"),
-                                     QStringLiteral("family"), QStringLiteral("ports"), QStringLiteral("error")};
+                                     QStringLiteral("family"), QStringLiteral("familySource"),
+                                     QStringLiteral("ports"), QStringLiteral("error")};
 ```
 
 3. In `tests/source_test.cpp`, change the `mockMatchesDesign` normalization call and add two assertions:
@@ -1782,10 +1932,16 @@ add_test(NAME family_test COMMAND family_test)
 **Implementation:** replace the two functions with exactly this code and add `hasPort` immediately above them:
 
 ```js
-    // A family that does not report a port hides its row. An older engine
-    // publishes no `ports` key, so every row is shown.
+    // A family that does not report a port hides its row — but only when the
+    // family came from the device list. A shape guess must not remove a row a
+    // real device has (a DELTA Pro with no expansion packs guesses as DELTA
+    // Mini, which lists no XT150). An older engine publishes no `ports` key,
+    // so every row is shown.
     function hasPort(name) {
         const ports = full.values["ports"];
+        if (full.values["familySource"] !== "name") {
+            return true;
+        }
         return !ports || ports.indexOf(name) >= 0;
     }
 
@@ -1815,13 +1971,54 @@ add_test(NAME family_test COMMAND family_test)
     }
 ```
 
-**Inputs / Outputs:** reads `values["ports"]` and the port watts.
+**Inputs / Outputs:** reads `values["ports"]`, `values["familySource"]` and the port watts.
 **State:** none.
 **Side effects:** none.
-**Error handling:** `!ports` shows every row, so an old engine or a missing key degrades to today's UI.
-**Dependencies:** Step 5 (the `ports` key).
+**Error handling:** `!ports` shows every row, so an old engine or a missing key degrades to today's UI; a shape guess shows every row for the same reason.
+**Dependencies:** Step 5 (the `ports` and `familySource` keys).
 **Do:** keep `qsTr()` on every label and `F.wattsSum` for multi-port rows.
 **Do NOT:** hide a row because its value is `0`; idle ports are still present.
+
+2. Show the packs section whenever the device reports packs. `packCount` counts **extra** packs, so the old `> 1` gate hid the section on a station with a single expansion pack (`FullRepresentation.qml:58`):
+
+```js
+    property bool packsVisible: showPacks && configured && (inPopup || height >= 620)
+        && (values["packs"] ?? []).length >= 1
+```
+
+3. Label the two Ultra temperature rows by the family they come from. On a DELTA Pro Ultra, `bmsT` and `mpptT` are filled from `temp_pcs_dc` / `temp_pcs_ac`, i.e. inverter (PCS) temperatures, so "BMS"/"MPPT" would be the wrong label. Add one read-only property next to the gates and use it in `healthBottom()`:
+
+```js
+    readonly property bool ultraFamily: values["family"] === "DELTA Pro Ultra"
+```
+
+```js
+    function healthBottom() {
+        const d = full.values;
+        return [
+            { label: qsTr("Cells"), value: F.fmtTemp(d["minCellT"]) + " – " + F.fmtTemp(d["maxCellT"]) },
+            { label: full.ultraFamily ? qsTr("PCS DC") : qsTr("BMS"), value: F.fmtTemp(d["bmsT"]) },
+            { label: qsTr("MOS"), value: F.fmtTemp(d["mosT"]) },
+            { label: full.ultraFamily ? qsTr("PCS AC") : qsTr("MPPT"), value: F.fmtTemp(d["mpptT"]) }
+        ];
+    }
+```
+
+4. Surface the identified family in the tooltip (`plasmoid/contents/ui/main.qml`, next to `toolTipSubText`), so a scaling complaint can be triaged from the widget. Only a name-based identification is shown — a shape guess must not be presented as a fact:
+
+```js
+    readonly property string familyNote: root.d["family"] && root.d["familySource"] === "name"
+        ? i18n(" · %1", root.d["family"])
+        : ""
+
+    toolTipSubText: root.configured
+        ? (root.d["error"] && root.d["error"].length
+            ? root.d["error"]
+            : i18n("%1 · in %2 · out %3", F.fmtSoc(root.d["soc"]), F.fmtW(root.d["inW"]),
+                F.fmtW(root.d["outW"])) + root.familyNote)
+        : i18n("Right-click to configure")
+```
+
 **Verification:** `plasmoidviewer -a io.github.olexanderboychuk.ecoflowdashboard mock` shows the XT150 and wireless rows (mock is DELTA 2 Max).
 
 ### Step 10 — Update the documentation
@@ -1836,26 +2033,40 @@ add_test(NAME family_test COMMAND family_test)
 
 ```markdown
 Works with the DELTA and RIVER battery power stations. Unit scaling and key
-layout are verified for DELTA 2, DELTA 2 Max, DELTA 3 Max Plus, DELTA Max,
-DELTA Pro, DELTA Pro 3, DELTA Pro Ultra and RIVER 2 Pro. DELTA 3, DELTA 3 Plus,
-DELTA 3 1500, DELTA Mini, DELTA Pro Ultra X, RIVER 2, RIVER 2 Max, RIVER 3,
-RIVER 3 Plus, RIVER Max, RIVER Pro and RIVER Mini are supported on a best-effort
-basis from their documented telemetry layouts and are marked unverified until a
-live capture confirms them. Other EcoFlow products (PowerStream, Glacier, Wave, Smart Home
-Panel, Ocean, alternators, meters and plugs) are out of scope.
+layout are derived from the published public-API schemas of the
+`tolwi/hassio-ecoflow-cloud` integration for DELTA 2, DELTA 2 Max, DELTA 3 Max
+Plus, DELTA Max, DELTA Pro, DELTA Pro 3, DELTA Pro Ultra and RIVER 2 Pro —
+third-party schema evidence, not a live capture from this project. DELTA 3,
+DELTA 3 Plus, DELTA 3 1500, DELTA Mini, DELTA Pro Ultra X, RIVER 2, RIVER 2 Max,
+RIVER 3, RIVER 3 Plus, RIVER Max, RIVER Pro and RIVER Mini are supported on a
+best-effort basis from their documented telemetry layouts. No family has a live
+`ecoflowprobe` capture published here yet; run `ecoflowprobe --sn <serial>
+--json` for your device and report it to confirm a family. Other EcoFlow
+products (PowerStream, Glacier, Wave, Smart Home Panel, Ocean, alternators,
+meters and plugs) are out of scope.
 ```
 
 2. In `AGENTS.md`, in the `engine/` row of **Key Directories**, add `ecofamily.{h,cpp}` (family table, detection, unit factors, port tokens) next to `ecomodel.{h,cpp}`.
 
-3. In `AGENTS.md`, in the normalized key contract paragraph, add `family` (human family name, empty when unknown), `ports` (QStringList of `solar acIn car usbc acOut usbA xt150 wireless`), `usb3W`, and `typec3W`.
+3. In `AGENTS.md`, in the normalized key contract paragraph, add `family` (human family name, empty when unknown), `familySource` (`name`, `shape` or `unknown`: how that family was identified; the UI hides port rows only on `name`), `ports` (QStringList of `solar acIn car usbc acOut usbA xt150 wireless`), `usb3W`, and `typec3W`.
 
 4. In `AGENTS.md`, in the **Testing & QA** table, add:
 
 | Test | Engine sources compiled in | Covers |
 | --- | --- | --- |
-| `family_test` | `ecofamily.cpp` | 19 family profiles from 20 product names plus 2 spelling variants, key-shape fallback, per-family factors, port tokens |
+| `family_test` | `ecofamily.cpp` | 19 family profiles from 20 product names plus 2 spelling variants, key-shape fallback (including the DELTA 3 1500 slave marker and the DELTA Max/Mini split), per-family factors, port tokens, identification provenance |
 
 5. In `AGENTS.md`, in the "Adding a metric" paragraph, add: "If the raw key carries a unit that differs between families, add the factor to the `EcoFamily` table and a fixture to `tests/model_test.cpp`."
+
+6. In `README.md`, the `--product` help line claims it is needed "when the automatic device-list lookup is unavailable". The probe performs one `quota/all` request and never does a device-list lookup; the lookup is the engine's. Replace line 123 with:
+
+```
+ecoflowprobe --product "RIVER 2 Pro" --sn <your-serial>  # name the family used for unit scaling; the probe reads quota/all only, so this supplies the identity the engine takes from /device/list
+```
+
+7. In `AGENTS.md`, in the **Polling cadence** paragraph, record the first-sample ordering: `poll()` issues the identity lookup and the quota request in the same poll, so the first published sample can be shaped-keyed and the second name-keyed; the family and the visible port rows settle on the next poll. One sentence, so a later report is not filed as a bug.
+
+8. Bump `plasmoid/metadata.json` `Version` to `1.2.0`. The engine↔UI contract gained `family`, `familySource`, `ports`, `usb3W` and `typec3W`, and the UI now reads them; packagers and users need to tell the two contracts apart.
 
 **Inputs / Outputs:** docs only.
 **State:** none.
