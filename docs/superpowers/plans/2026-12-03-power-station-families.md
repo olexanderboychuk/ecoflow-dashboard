@@ -17,7 +17,7 @@
 5. `normalize` publishes `family` (human name, empty when unknown) and `ports` (the port tokens the family actually reports).
 6. The detail view hides port rows the detected family does not report, and sums a third USB-A / USB-C port when present.
 7. DELTA 2 Max, DELTA Pro and DELTA Pro 3 keep their current normalized values; every existing assertion still passes.
-8. Families without public-API evidence are documented as unverified in `README.md`; they must still degrade to `—` rather than wrong numbers.
+8. Families without public-API evidence are labelled best-effort in `README.md` (with the evidence basis stated); they must still degrade to `—` rather than wrong numbers.
 9. No per-poll extra request after identity is resolved. No new persisted settings.
 10. Everything builds with the existing `cmake -B build && cmake --build build` and passes `ctest --test-dir build`.
 
@@ -161,7 +161,7 @@ Plasma DataSource.interval
 | A port is present but idle (0 W) | The token is in `ports`, so the row stays visible and reads `0 W`. | `hasPort` | Correct "idle" vs "absent" distinction. |
 | A pack block is absent | `packCount` is 0 and the Extra packs section stays hidden. | `packs.isEmpty()` + `packCount` fallback | No empty section. |
 | One expansion pack is reported | `packs` has one entry, so the section shows. | `packs.length >= 1` gate | A single pack is visible. |
-| A derived capacity is implausible (a 1000× voltage-factor error) | `energyWh`/`capacityWh` publish `-1` outside `(0, 100 kWh]`. | plausibility guard in `normalize` | `— remaining`, never "51.2 kWh". |
+| A derived capacity is implausible (a 1000× voltage-factor error) | `energyWh`/`capacityWh` publish `-1` outside `[0, 120 kWh]` — above the largest documented system (expanded DELTA Pro Ultra, 102.4 kWh), so a real reading survives. | plausibility guard in `normalize` | `— remaining`, never "51.2 kWh". |
 | A split-phase station reports LV **and** HV outputs | The branch keys are summed; a reported total wins. | branch-sum in `normalize` | AC out is the real total, not one half. |
 | Legacy `mppt.outWatts` is the only car reading | It uses `profile.dcOutFactor` (0.1); `hs_yj751_pd_appshow_addr.outAdsPwr` stays watts. | separate `pick` steps | Car row is not 10× wrong. |
 | Two pack shapes are present | `bms_kitInfo.watts` wins; slave/bpInfo scanning is skipped. | `packs.isEmpty()` guard | No double counting. |
@@ -243,7 +243,7 @@ New `tests/family_test.cpp` (Qt Test, `QTEST_MAIN`):
 - `ecoflowprobe --sn <sn> --product "RIVER 2 Pro" --json` reports `family: "RIVER 2 Pro"` and `solarW` scaled by 1.0.
 - `ecoflowprobe --sn <sn> --json` without `--product` still prints a family derived from key shape.
 - No poll after identity resolution issues a `/device/list` request (verified by reading the code path; the probe remains one request).
-- No derived `energyWh`/`capacityWh` outside `(0, 100 kWh]` is ever published, so a unit-factor mistake reads `—` and never a wrong number.
+- No derived `energyWh`/`capacityWh` outside `[0, 120 kWh]` is ever published, so a unit-factor mistake reads `—` and never a wrong number, while a fully expanded DELTA Pro Ultra (102.4 kWh) keeps its real value.
 - Port rows are hidden only when `familySource == "name"`; a shape guess (and an engine that publishes no `ports`) shows every row.
 - `README.md` states the evidence basis for each family and does not call any family "verified" by live capture.
 
@@ -778,10 +778,11 @@ QVariantMap normalize(const QVariantMap &raw,
         "bms_full_cap", "bmsFullCapMah", "bmsDesignCap"}, 1.0, -1);
     // Derived energy is mAh × V ÷ 1000, so a wrong battery-voltage factor is a
     // 1000× error, and requirement 8 says an unverified family must degrade to
-    // `—` rather than to a wrong number. No single station stores 100 kWh, so a
-    // product outside [0, 100 kWh] is a unit mismatch and is reported as
+    // `—` rather than to a wrong number. A fully expanded DELTA Pro Ultra system
+    // is documented at 102.4 kWh, which is the largest legitimate reading, so a
+    // product outside [0, 120 kWh] is a unit mismatch and is reported as
     // unmeasured. Presence decides, not the value: a reported 0 stays 0.
-    constexpr double kMaxEnergyWh = 100000.0;
+    constexpr double kMaxEnergyWh = 120000.0;
     const double energyWhRaw = (volV > 0 && remainMah >= 0) ? remainMah * volV / 1000.0 : -1;
     const double capacityWhRaw = (volV > 0 && fullMah >= 0) ? fullMah * volV / 1000.0 : -1;
     d[QStringLiteral("energyWh")] =
@@ -1826,7 +1827,8 @@ add_test(NAME family_test COMMAND family_test)
 
     // A wrong battery-voltage factor is a 1000× energy error, and requirement 8
     // says a family without evidence degrades to `—`, never to a wrong number.
-    // No station stores 100 kWh, so an implausible product is unmeasured.
+    // 120 kWh is above the largest documented system (an expanded DELTA Pro
+    // Ultra at 102.4 kWh), so the guard cannot eat a legitimate reading.
     void implausibleDerivedEnergyIsUnmeasured()
     {
         QVariantMap raw;
@@ -1848,6 +1850,24 @@ add_test(NAME family_test COMMAND family_test)
                                                   0, 0, true, QStringLiteral("RIVER 2"));
         QCOMPARE(z[QStringLiteral("energyWh")].toInt(), 0);
         QCOMPARE(z[QStringLiteral("capacityWh")].toInt(), 51200);
+
+        // The largest documented system must survive the guard: an expanded
+        // DELTA Pro Ultra at 102.4 kWh.
+        QVariantMap ultra;
+        ultra.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("102.4"));
+        ultra.insert(QStringLiteral("bms_bmsStatus.fullCap"), QStringLiteral("1000000"));
+        ultra.insert(QStringLiteral("bms_bmsStatus.remainCap"), QStringLiteral("500000"));
+        const QVariantMap u = EcoModel::normalize(ultra, QStringLiteral("SN"), QString(),
+                                                  0, 0, true, QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(u[QStringLiteral("capacityWh")].toInt(), 102400);
+        QCOMPARE(u[QStringLiteral("energyWh")].toInt(), 51200);
+
+        // The same system with a millivolt voltage scaled as volts is a 1000×
+        // product and reads unmeasured.
+        ultra.insert(QStringLiteral("bms_bmsStatus.vol"), QStringLiteral("102400"));
+        const QVariantMap bad = EcoModel::normalize(ultra, QStringLiteral("SN"), QString(),
+                                                    0, 0, true, QStringLiteral("DELTA Pro Ultra"));
+        QCOMPARE(bad[QStringLiteral("capacityWh")].toInt(), -1);
     }
 
     // A split-phase station reports its LV and HV outputs separately. Showing
@@ -1911,8 +1931,11 @@ add_test(NAME family_test COMMAND family_test)
 
 ```cpp
         QCOMPARE(d[QStringLiteral("family")].toString(), QStringLiteral("DELTA 2 Max"));
+        QCOMPARE(d[QStringLiteral("familySource")].toString(), QStringLiteral("name"));
         QVERIFY(d[QStringLiteral("ports")].toStringList().contains(QStringLiteral("xt150")));
 ```
+
+The `familySource` assertion pins the new key at the engine→UI seam in a committed test: the spelling is shared with `FullRepresentation.qml`, and without this line a rename on either side would be caught only by a sandbox harness.
 
 **Inputs / Outputs:** offline fixtures only.
 **State:** none.
@@ -2067,6 +2090,8 @@ ecoflowprobe --product "RIVER 2 Pro" --sn <your-serial>  # name the family used 
 7. In `AGENTS.md`, in the **Polling cadence** paragraph, record the first-sample ordering: `poll()` issues the identity lookup and the quota request in the same poll, so the first published sample can be shaped-keyed and the second name-keyed; the family and the visible port rows settle on the next poll. One sentence, so a later report is not filed as a bug.
 
 8. Bump `plasmoid/metadata.json` `Version` to `1.2.0`. The engine↔UI contract gained `family`, `familySource`, `ports`, `usb3W` and `typec3W`, and the UI now reads them; packagers and users need to tell the two contracts apart.
+
+9. In `AGENTS.md`'s **Testing & QA** UI bullet, state the logging rule the preview actually needs on this Qt 6.11 host: QML `console.log` output is silenced by the default logging rules — it requires `QT_LOGGING_RULES="qml=true"` (add `QT_FORCE_STDERR_LOGGING=1` to see it on stdout); warnings and type errors reach journald without it. Record both, so the next session does not read a recipe that prints nothing. Also refresh the key-contract citation: `engine/ecomodel.h:15-47` → `engine/ecomodel.h:14-50`, the current span of the contract comment.
 
 **Inputs / Outputs:** docs only.
 **State:** none.
