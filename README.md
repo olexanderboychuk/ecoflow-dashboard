@@ -93,15 +93,18 @@ package alone is not sufficient.
 Open the widget's **Configure EcoFlow Dashboard** dialog:
 
 - **Access key**, **Secret key** (masked) — your developer credentials
-- **Serial** — pick a device from the dropdown, which queries
-  `/iot-open/sign/device/list`, or paste it; the serial is masked to its last 4
-  characters in the UI
 - **Host** — `api-e.ecoflow.com` by default
 - **Poll every 15–300 s** — 30 s default; 15 s is the engine's floor
 - **Mock preview** — synthetic telemetry, no keys, no network, for checking the
   UI
 - **Sections** — power flow, chart, battery health, ports, energy, and the extra
   rows (temperatures, limits, AC/X-Boost, packs)
+
+Save the keys here first. **Device** — the widget header shows the current
+device; click it to open the device sheet, which lists your account's devices
+with online state, product, and masked serial. The choice is remembered, and the
+history chart starts fresh when the device changes. The sheet is disabled in
+mock preview.
 
 Keys are trimmed on save, never logged, and never printed by any tool here.
 
