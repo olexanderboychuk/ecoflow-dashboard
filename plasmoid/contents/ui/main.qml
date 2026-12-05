@@ -43,11 +43,15 @@ PlasmoidItem {
 
     readonly property string listSource: root.keysConfigured && !root.mockMode
         ? "list|" + Plasmoid.configuration.accessKey + "|" + Plasmoid.configuration.secretKey
-            + "|" + Plasmoid.configuration.host
+            + "|" + Plasmoid.configuration.host + "|" + root.listGeneration
         : ""
 
     // Connected the first time the switcher opens, then kept at its own
-    // cadence so reopening is instant.
+    // cadence so reopening is instant. Bumped by Refresh: a different source
+    // string makes Plasma5Support create a fresh container, whose first
+    // visualization poll is immediate (disconnect+reconnect in one turn
+    // reuses the old container and defers the request to the next interval).
+    property int listGeneration: 0
     property bool deviceListWanted: false
 
     Plasma5Support.DataSource {
@@ -102,8 +106,8 @@ PlasmoidItem {
         if (root.listSource.length === 0) {
             return;
         }
-        deviceFeed.disconnectSource(root.listSource);
-        deviceFeed.connectSource(root.listSource);
+        // A new key, not a reconnect: the engine polls a new container at once.
+        root.listGeneration += 1;
     }
 
     // The normalized key set for this source (see EcoModel::normalize).

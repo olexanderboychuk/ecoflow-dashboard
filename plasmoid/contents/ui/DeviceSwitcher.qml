@@ -41,13 +41,23 @@ Item {
     activeFocusOnTab: switcher.enabled
     Accessible.name: switcher.chipLabel
     Accessible.role: Accessible.Button
-    Accessible.onPressAction: switcher.open()
+    Accessible.onPressAction: if (switcher.enabled) switcher.open()
 
     // Ask for the list before the sheet paints, so it never flashes the
     // "no devices" state while the first request is in flight.
     function open() {
         switcher.opened();
         sheet.open();
+    }
+
+    // One path for a click and for Return/Enter on the highlighted row.
+    function activateRow(index) {
+        const row = switcher.rows[index];
+        if (!row) {
+            return;
+        }
+        switcher.selected(row.sn);
+        sheet.close();
     }
 
     Keys.onReturnPressed: if (switcher.enabled) switcher.open()
@@ -279,13 +289,19 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(switcher.rows.length, 6)
                     * Kirigami.Units.gridUnit * 2.5
-                visible: !switcher.loading && switcher.error.length === 0
-                    && switcher.rows.length > 0
+                // The synthetic current row is the only row while the account
+                // list is loading or failed, and the spec keeps it visible.
+                visible: switcher.rows.length > 0
                 clip: true
                 model: switcher.rows
                 keyNavigationWraps: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { }
+
+                // Return activates the highlighted row; key events bubble here
+                // from the focused delegate.
+                Keys.onReturnPressed: switcher.activateRow(currentIndex)
+                Keys.onEnterPressed: switcher.activateRow(currentIndex)
 
                 // Deferred: focusing during the visible binding's own
                 // evaluation re-enters the rows binding.
@@ -304,10 +320,7 @@ Item {
                     Accessible.name: modelData.name + " " + modelData.serial
                     Accessible.description: modelData.online
                         ? qsTr("Online") : qsTr("Offline")
-                    onClicked: {
-                        switcher.selected(modelData.sn);
-                        sheet.close();
-                    }
+                    onClicked: switcher.activateRow(index)
 
                     background: Rectangle {
                         radius: Kirigami.Units.smallSpacing
