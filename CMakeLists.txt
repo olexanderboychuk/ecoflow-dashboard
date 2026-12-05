@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(ecoflow-dashboard VERSION 1.0.0 DESCRIPTION "EcoFlow Dashboard plasmoid" LANGUAGES CXX)
+project(ecoflow-dashboard VERSION 1.2.0 DESCRIPTION "EcoFlow Dashboard plasmoid" LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

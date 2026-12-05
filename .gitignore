@@ -4,5 +4,8 @@ build/
 # Session scratch: subagent logs, sdd progress notes
 .superpowers/
 
+# Store submission artifacts, built per release
+dist/
+
 # Stray debug crop from UI iteration, not part of the package
 probe3_crop.png
