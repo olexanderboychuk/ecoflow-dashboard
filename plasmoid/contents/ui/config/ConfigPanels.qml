@@ -8,43 +8,41 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 
-import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
-import org.kde.kcmutils as KCM
 
-KCM.SimpleKCM {
+ConfigPage {
     id: root
-
-    property alias cfg_showFlow: showFlow.checked
-    property alias cfg_showChart: showChart.checked
-    property alias cfg_showHealth: showHealth.checked
-    property alias cfg_showPacks: showPacks.checked
-    property alias cfg_showPorts: showPorts.checked
-    property alias cfg_showEnergy: showEnergy.checked
-    property alias cfg_showTemps: showTemps.checked
-    property alias cfg_showLimits: showLimits.checked
-    property alias cfg_showAcBoost: showAcBoost.checked
 
     Kirigami.FormLayout {
         CheckBox {
             id: showFlow
+            checked: root.cfg_showFlow
+            onToggled: root.cfg_showFlow = checked
             text: i18n("Power channels")
             Kirigami.FormData.label: i18n("Panels:")
         }
         CheckBox {
             id: showPorts
+            checked: root.cfg_showPorts
+            onToggled: root.cfg_showPorts = checked
             text: i18n("Ports")
         }
         CheckBox {
             id: showChart
+            checked: root.cfg_showChart
+            onToggled: root.cfg_showChart = checked
             text: i18n("In/out history (last half hour)")
         }
         CheckBox {
             id: showHealth
+            checked: root.cfg_showHealth
+            onToggled: root.cfg_showHealth = checked
             text: i18n("Battery health")
         }
         CheckBox {
             id: showEnergy
+            checked: root.cfg_showEnergy
+            onToggled: root.cfg_showEnergy = checked
             text: i18n("Total charged (lifetime)")
         }
 
@@ -57,18 +55,26 @@ KCM.SimpleKCM {
         }
         CheckBox {
             id: showTemps
+            checked: root.cfg_showTemps
+            onToggled: root.cfg_showTemps = checked
             text: i18n("Temperatures (cells, BMS, MOS, MPPT)")
         }
         CheckBox {
             id: showLimits
+            checked: root.cfg_showLimits
+            onToggled: root.cfg_showLimits = checked
             text: i18n("Discharge total, charge limit, discharge floor")
         }
         CheckBox {
             id: showAcBoost
+            checked: root.cfg_showAcBoost
+            onToggled: root.cfg_showAcBoost = checked
             text: i18n("AC / X-Boost state")
         }
         CheckBox {
             id: showPacks
+            checked: root.cfg_showPacks
+            onToggled: root.cfg_showPacks = checked
             text: i18n("Extra packs")
         }
 

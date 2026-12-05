@@ -8,18 +8,10 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 
-import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
-import org.kde.kcmutils as KCM
 
-KCM.SimpleKCM {
+ConfigPage {
     id: root
-
-    property alias cfg_notifyCharging: notifyCharging.checked
-    property alias cfg_notifyDischarging: notifyDischarging.checked
-    property alias cfg_notifyFull: notifyFull.checked
-    property alias cfg_notifyLow: notifyLow.checked
-    property int cfg_lowSoc: Plasmoid.configuration.lowSoc
 
     Kirigami.FormLayout {
         Label {
@@ -32,19 +24,27 @@ KCM.SimpleKCM {
 
         CheckBox {
             id: notifyCharging
+            checked: root.cfg_notifyCharging
+            onToggled: root.cfg_notifyCharging = checked
             text: i18n("Charging started")
             Kirigami.FormData.label: i18n("Events:")
         }
         CheckBox {
             id: notifyDischarging
+            checked: root.cfg_notifyDischarging
+            onToggled: root.cfg_notifyDischarging = checked
             text: i18n("Discharging started")
         }
         CheckBox {
             id: notifyFull
+            checked: root.cfg_notifyFull
+            onToggled: root.cfg_notifyFull = checked
             text: i18n("Fully charged")
         }
         CheckBox {
             id: notifyLow
+            checked: root.cfg_notifyLow
+            onToggled: root.cfg_notifyLow = checked
             text: i18n("Battery low")
         }
 
@@ -53,8 +53,8 @@ KCM.SimpleKCM {
             from: 5
             to: 50
             stepSize: 5
-            value: cfg_lowSoc
-            onValueChanged: cfg_lowSoc = value
+            value: root.cfg_lowSoc
+            onValueChanged: root.cfg_lowSoc = value
             enabled: notifyLow.checked
             Layout.fillWidth: true
         }
