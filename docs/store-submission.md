@@ -33,15 +33,35 @@ installed by `cmake -B build && cmake --build build && sudo cmake --install buil
 
 ## Form fields
 
-| Field | Value |
+Field labels and the mandatory `*` markers are the store's own wording.
+
+| Field | Value to enter |
 | --- | --- |
-| Title | EcoFlow Dashboard |
-| Short description / summary | Live stats for an EcoFlow power station in the Plasma panel: SOC, watts in and out, every port, battery health, power history. Reads the signed EcoFlow Open API directly from your desktop — no server, no relay. |
-| Category | Plasma 6 → Applets / Widgets (the exact wording in the form may differ; pick the Plasma 6 widget category, not Plasma 5) |
-| Version | 1.2.0 |
-| License | MIT |
-| Package file | `dist/ecoflow-dashboard-1.2.0.plasmoid` |
-| Screenshot | `docs/screenshots/dashboard.png` (and `docs/screenshots/compact.png`) |
+| `*` Product Name (4 letters min.) | `EcoFlow Dashboard` |
+| `*` Category | Linux/Unix Desktops › Desktop Extensions › KDE Plasma Extensions › **Plasma 6 Extensions › Plasma 6 Applets** |
+| `*` Product Description | the long block under "Description" below |
+| Version | `1.2.0` |
+| Link to Source/Code | `https://github.com/olexanderboychuk/ecoflow-dashboard` |
+| Product Original or Modification | **Original** |
+| License | **MIT License** |
+| Credit for CC-BY licenses | leave empty (MIT, not CC-BY) |
+| Tags | `ecoflow` `battery-monitor` `power-station` `energy` `solar` `telemetry` |
+| Product Logo (optional, 20×20–2000×2000, ≤ 2 MB) | none in the repo — the widget draws the Plasma theme icon `battery-charging`, so leave it empty or supply a separate PNG |
+| `*` Gallery Pictures (≤ 5 MB, max 5) | `docs/screenshots/dashboard.png` (680 × 1240, 452 KiB) and `docs/screenshots/compact.png` (294 × 192, 33 KiB) |
+| Link to your product homepage | `https://github.com/olexanderboychuk/ecoflow-dashboard` |
+| Your Product on Facebook / on X | leave empty |
+| Files (upload step) | `dist/ecoflow-dashboard-1.2.0.plasmoid` (31 KiB) |
+
+Source-link requirement: the store wants a repository of fully extracted source
+(not an archive) that establishes author and license. This repo carries `LICENSE`
+(MIT) plus an MIT SPDX header on every source file, and `plasmoid/metadata.json`
+declares the same, which is what that check looks for.
+
+Short summary variant, if the form shows a separate summary/one-line box:
+
+> Live stats for an EcoFlow power station in the Plasma panel: SOC, watts in and
+> out, every port, battery health, power history. Reads the signed EcoFlow Open
+> API directly from your desktop — no server, no relay.
 
 `plasmoid/metadata.json` already carries `KPlugin.Version` 1.2.0, `X-Plasma-API-Minimum-Version: 6.0`,
 `X-Plasma-MainScript: ui/main.qml`, MIT, and the GitHub `Website`, so the package
@@ -127,20 +147,20 @@ test binaries.
 
 ## Steps
 
-1. Log in at https://store.kde.org with your KDE account (the same login as
-   accounts.kde.org; the upload form is not scriptable, it sits behind a
-   browser proof-of-work check).
-2. "Add new" → category **Plasma 6 Applets** (`store.kde.org/browse?cat=706`).
-   Do not use the Plasma 5 categories — the store also lists Plasma 5 applets
-   separately, and a 6.0-minimum package in a 5 category is what moderators reject.
-3. Paste the fields above, upload `dist/ecoflow-dashboard-1.2.0.plasmoid` and the
-   screenshots.
-4. Submit for moderation — they check that the package installs and that the
-   metadata declares the right Plasma version. The sandbox
-   `kpackagetool6` / `plasmoidviewer` run above is the same check.
-5. Mirror the artifact on the GitHub release for `v1.2.0` so people can get the
-   engine and the plasmoid from one place:
-   `gh release create v1.2.0 dist/ecoflow-dashboard-1.2.0.plasmoid`
+1. Log in at https://www.opendesktop.org/login/ (OpenDesktop account — the store
+   is opendesktop.org's KDE front, not accounts.kde.org; Codeberg/GitHub/Google
+   sign-in available. An old GitHub-linked account needs "reset password" first.)
+2. Open **`https://store.kde.org/product/add`** ("Add Product", the `+` item in
+   the top-right user menu; it is not rendered when logged out).
+3. Category: Linux/Unix Desktops › Desktop Extensions › KDE Plasma Extensions ›
+   Plasma 6 Extensions › **Plasma 6 Applets** (`store.kde.org/browse?cat=706`).
+   Do not use the Plasma 5 categories — a `X-Plasma-API-Minimum-Version: 6.0`
+   package filed under a Plasma 5 category is what moderators reject.
+4. Fill the fields above, upload the two gallery pictures, then upload
+   `dist/ecoflow-dashboard-1.2.0.plasmoid` in the files step.
+5. Submit for moderation. The sandbox `kpackagetool6` / `plasmoidviewer` run
+   above is the same check they perform.
+6. Edit or re-upload later at `https://store.kde.org/u/olexanderboychuk/products`.
 
 After approval the entry is installable from Plasma: Discover → Get New
 Widgets, or from the terminal:
