@@ -65,8 +65,11 @@ PlasmoidItem {
         if (!root.deviceListWanted || root.listSource.length === 0) {
             return false;
         }
+        // The list source is pre-seeded with devices: [] and error: "connecting"
+        // before the first reply; a clean reply publishes error: "" (and the
+        // devices it found), so only an absent or "connecting" error is loading.
         const e = root.deviceList["error"];
-        return !e || e === "connecting";
+        return e === undefined || e === "connecting";
     }
     readonly property string devicesError: {
         const e = root.deviceList["error"] ?? "";
@@ -74,11 +77,17 @@ PlasmoidItem {
     }
 
     readonly property string currentDeviceName: {
-        const reported = root.d["deviceName"] ?? "";
-        if (reported.length > 0) {
-            return reported;
+        const serial = root.mockMode
+            ? (root.d["sn"] ?? "") : Plasmoid.configuration.serial;
+        // The telemetry map still belongs to the previous device until its
+        // replacement answers, so never borrow its name for the new serial.
+        if ((root.d["sn"] ?? "") === serial) {
+            const reported = root.d["deviceName"] ?? "";
+            if (reported.length > 0) {
+                return reported;
+            }
         }
-        const row = root.devices.find(device => device.sn === Plasmoid.configuration.serial);
+        const row = root.devices.find(device => device.sn === serial);
         return row ? (row.name || row.product || "") : "";
     }
 
